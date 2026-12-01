@@ -217,7 +217,7 @@
         <button class="icon-btn" id="btnCloseImport">✕</button>
       </div>
       <div class="modal-body">
-        <p style="font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.5">将本工具「预览 / 导出」得到的文本粘贴到下方，点「解析」自动识别。表格中「审减原因」留空的行为项目标题行，填写了的为正文分项行。</p>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.5">将本工具「预览 / 导出」得到的文本粘贴到下方，点「解析」自动识别。送审 / 审定金额均支持负数；审减金额按「送审－审定」自动重算，与原文不符的行在「核对」列标 ✗（悬停可看正确金额）。「审减原因」留空的行为项目标题行，填写了的为正文分项行。</p>
         <textarea id="importText" placeholder="在此粘贴文本…"></textarea>
       </div>
       <div class="modal-foot">
@@ -480,7 +480,7 @@
     }
     var s = getVal(sub), a = getVal(app);
     var diff = s - a, inc = diff < 0;
-    var rate = s ? (Math.abs(diff)/s*100).toFixed(2)+'%' : '—';
+    var rate = Math.abs(s) ? (Math.abs(diff)/Math.abs(s)*100).toFixed(2)+'%' : '—';
     var bad = 0;
     if(sec.check && !recheck(sec.check, sec.submitted, sec.approved).ok) bad++;
     sec.rows.forEach(function(r){
@@ -529,7 +529,7 @@
     var ok = Math.abs(getVal(check.stated) - expected) < 0.005;
     var msg = ok
       ? (check.label + '核对一致（' + fmt(expected) + '元）')
-      : ('审核不符：文本' + check.label + check.stated + '元，实算' + fmt(expected) + '元');
+      : ('原文' + check.label + check.stated + '元不符，正确' + check.label + fmt(Math.abs(expected)) + '元');
     return { ok:ok, msg:msg };
   }
   // 核对列：一致 ✓ 绿色，不一致 ✗ 红色，无参考数据显示 —
@@ -805,11 +805,11 @@
   document.getElementById('btnCancelImport').addEventListener('click', function(){ importMask.classList.remove('show'); });
 
   function pickAmt(str, key){
-    var m = str.match(new RegExp(key+'(\\d+(?:\\.\\d+)?)元'));
+    var m = str.match(new RegExp(key+'(-?\\d+(?:\\.\\d+)?)元'));
     return m ? m[1] : '';
   }
   function pickStated(str){
-    var m = str.match(/((?:审减金额|审增金额))(\d+(?:\.\d+)?)元/);
+    var m = str.match(/(审减金额|审增金额)(-?\d+(?:\.\d+)?)元/);
     return m ? { label:m[1], amt:m[2] } : null;
   }
   function verify(sub, app, stated){
@@ -854,7 +854,7 @@
         var mi = rest.search(/送审金额|审定金额|审减金额|审增金额/);
         if(mi>0){ name = rest.slice(0,mi); afterName = rest.slice(mi); }
       }
-      name = stripSerial(name).trim();   // 兜底：名称中若还残留序号则去掉
+      name = stripSerial(name).trim().replace(/[，,、：:\s]+$/,'');   // 去尾部分隔符（正文行常用「，」代替冒号）
 
       var sub = pickAmt(afterName,'送审金额');
       var app = pickAmt(afterName,'审定金额');
@@ -862,7 +862,7 @@
 
       // 审减原因：位于「送审金额…元，」与「，审定金额」之间，原样保留（含“依据”等字样）
       var reason = '', isBody = false;
-      var rm = afterName.match(/送审金额\d+(?:\.\d+)?元，([\s\S]*?)，\s*审定金额/);
+      var rm = afterName.match(/送审金额-?\d+(?:\.\d+)?元，([\s\S]*?)，\s*审定金额/);
       if(rm && rm[1].trim()!==''){ reason = rm[1].trim(); isBody = true; }
 
       var check = verify(sub, app, stated);
