@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>计价无锁预览</title>
+<title>计价文件无锁预览工具</title>
 <style>
 :root{
   --bg:#eef1f5; --panel:#ffffff; --bar:#f7f9fb; --line:#e2e7ed; --line2:#eef1f5;
@@ -100,8 +100,19 @@ html[data-theme="dark"] #detailBtn.on{border-color:rgba(116,176,228,.4)}
 .tree-hd{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:6px;
   padding:8px 10px 7px;background:var(--panel);border-bottom:1px solid var(--line2);
   font-size:11px;font-weight:600;color:var(--tx2);letter-spacing:.02em}
+.tree-hd .hd-r{flex:none;display:inline-flex;align-items:center;gap:5px}
 .tree-hd .cnt{flex:none;font-weight:500;font-size:10.5px;color:var(--tx2);background:var(--chip);
   border-radius:99px;padding:1px 7px;font-variant-numeric:tabular-nums}
+/* 整栏展开/折叠：标题栏右侧小箭头 */
+.tree-hd .tcol{flex:none;width:17px;height:17px;display:flex;align-items:center;justify-content:center;
+  padding:0;border:0;border-radius:4px;background:transparent;color:var(--tx3);transition:background .12s,color .12s}
+.tree-hd .tcol svg{transition:transform .15s}
+.tree-hd .tcol:hover{background:var(--chip);color:var(--accent)}
+.rail{display:none;flex:none;align-self:stretch;align-items:center;justify-content:center;gap:5px;width:24px;
+  padding:6px 0;border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--tx3);
+  writing-mode:vertical-rl;letter-spacing:1px;font-size:10px;line-height:1;transition:background .12s,color .12s}
+.rail svg{flex:none}
+.rail:hover{background:var(--hover);color:var(--accent)}
 /* 目录树：层级导引线 + 展开箭头 + 类型图标 + 计数胶囊 */
 .tn{position:relative;display:flex;align-items:center;height:27px;margin:1px 6px 0 5px;padding-right:6px;
   border-radius:6px;white-space:nowrap;cursor:pointer;user-select:none;color:var(--tx)}
@@ -347,12 +358,40 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
 .cmenu-ft{display:flex;gap:6px;padding:4px 7px 2px;border-top:1px solid var(--line2);margin-top:4px}
 .cmenu-ft .btn{height:24px;font-size:11px;flex:1}
 
+/* ---------- 手机适配 ---------- */
+@media(max-width:760px){
+  .title{height:auto;min-height:38px;flex-wrap:wrap;gap:6px;padding:5px 8px}
+  .title .logo .lg-tx,.title .file,.title .spacer{display:none}
+  .title .searchbox{flex:1 1 96px;min-width:96px}
+  .title .btn.mini{padding:0 6px;font-size:10.5px}
+  .tabs{padding:0 5px}
+  .tabs button{padding:0 9px}
+  .main{position:relative}
+  .rail{width:26px;font-size:10px}
+  /* 手机展开的侧栏浮在数据区上方，不挤压表格；同一时刻只展开一个 */
+  .tree1,.tree2{position:absolute;top:0;bottom:0;left:0;z-index:22;width:min(78vw,290px)!important;
+    box-shadow:0 6px 22px rgba(16,24,40,.18)}
+  html[data-theme="dark"] .tree1,html[data-theme="dark"] .tree2{box-shadow:0 6px 22px rgba(0,0,0,.5)}
+  .hsplit{display:none!important}
+  table{min-width:760px}
+  th,td{padding:5px 7px;font-size:11px}
+  .detail{height:34%}
+  .detail-hd .hint{display:none}
+  .dlg{width:96vw!important;min-width:0!important;max-width:96vw!important}
+  .dlg-bar{flex-wrap:wrap;height:auto;min-height:0;padding:6px 8px}
+  .dlg-bar .hint{display:none}
+  .unit-row .um{width:80px}
+  .status{padding:0 8px}
+  .drop{width:94vw!important;padding:20px 16px}
+  .bar-progress{width:92vw!important}
+}
+
 </style>
 </head>
 <body>
 <div class="app">
   <div class="title">
-    <span class="logo"><i class="mark"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.1" y="7.3" width="9.8" height="6.5" rx="1.7"/><path d="M5.6 7.3V5.2a2.4 2.4 0 0 1 4.7-.6"/></svg></i>计价无锁预览</span>
+    <span class="logo"><i class="mark"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.1" y="7.3" width="9.8" height="6.5" rx="1.7"/><path d="M5.6 7.3V5.2a2.4 2.4 0 0 1 4.7-.6"/></svg></i><span class="lg-tx">计价无锁预览</span></span>
     <span class="file" id="fileName">未打开工程</span>
     <span class="spacer"></span>
     <span class="lvwrap" id="levelWrap"><button type="button" id="levelSel" title="显示层级：默认展开到该级，箭头可随时手动展开 / 折叠" aria-haspopup="true" aria-expanded="false"><span class="tx" id="levelTx">全部</span><svg class="car" viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.3 4 5 6.7 7.7 4"/></svg></button>
@@ -378,7 +417,7 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
       <div class="di"><svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.1" y="7.3" width="9.8" height="6.5" rx="1.7"/><path d="M5.6 7.3V5.2a2.4 2.4 0 0 1 4.7-.6"/></svg></div>
       <h2>选择或拖入计价文件</h2>
       <p>全程在本机浏览器内只读解析，不启动计价软件、不占用原文件、不上传任何数据。</p>
-      <p class="hint">广联达：.GBQ7 / .GBQ6（清单与定额模式均可读）&nbsp;·&nbsp;新点：.EYS11 / .emjyx（开发中......）</p>
+      <p class="hint">广联达：.gbq7 / .gbq6（清单与定额模式均可读）&nbsp;·&nbsp;新点：.EYS11 / .emjyx（识别容器结构，加密数据段不破解）</p>
       <button class="btn primary big" id="pickBtn">选择计价文件</button>
       <input type="file" id="fileInput" accept=".gbq7,.gbq6,.gbq,.eys,.eys11,.een,.emjyx,.gc" hidden>
       <div class="msg" id="msg1"></div>
@@ -392,8 +431,10 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
   </div>
   <div class="epoint" id="epointView" style="display:none"></div>
   <div class="main" id="workView" style="display:none">
+    <button type="button" class="rail" id="rail1" data-col="t1" title="展开工程结构栏"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.5 7.6 6l-3.4 3.5"/></svg><span>工程结构</span></button>
     <div class="tree1" id="tree1"></div>
     <div class="hsplit" id="hs1" title="拖动调整工程结构列宽（双击恢复默认）"></div>
+    <button type="button" class="rail" id="rail2" data-col="t2" title="展开分部 / 专业栏"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.5 7.6 6l-3.4 3.5"/></svg><span>分部 / 专业</span></button>
     <div class="tree2" id="tree2"></div>
     <div class="hsplit" id="hs2" title="拖动调整分部 / 专业列宽（双击恢复默认）"></div>
     <div class="content">
@@ -1570,7 +1611,8 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
   'use strict';
   var S = { data: null, unit: 0, tab: 'fbfx', q: '', section: '', level: 'all',
     collapsed: {}, picked: null, pickBill: null, selKey: '', costCollapsed: {}, csCollapsed: {},
-    treeCol: {}, secCol: {}, qtItem: '', hjCat: -1, t0: 0, fileName: '', snapshot: false, detailOn: true };
+    treeCol: {}, secCol: {}, qtItem: '', hjCat: -1, t0: 0, fileName: '', snapshot: false, detailOn: true,
+    colFold: {} }; // 整栏折叠：undefined = 跟随屏幕宽度（桌面展开 / 手机收起）
   // 层级只决定「默认展开到哪一级」，不再裁剪数据：箭头始终可手动展开 / 折叠
   // sec = 允许直接显示的分部最深 depth；row = 允许直接显示的明细行（清单 1 / 定额 2 / 主材 3）
   var LVCAP = {
@@ -1668,7 +1710,7 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
   function start() {
     chromeData(false);
     fitLevelSel();
-    window.addEventListener('resize', fitLevelSel);
+    window.addEventListener('resize', function () { fitLevelSel(); syncColVis(); });
     if ($('levelSel')) {
       $('levelSel').onclick = function (e) { e.stopPropagation(); toggleLevelMenu(); };
     }
@@ -1679,10 +1721,20 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
       closeLevelMenu();
     };
     document.addEventListener('click', function (e) {
+      var colBtn = e.target.closest ? e.target.closest('[data-col]') : null;
+      if (colBtn) {
+        var ck = colBtn.getAttribute('data-col');
+        if (ck === 't1' || ck === 't2') { setColFold(ck, !colFolded(ck)); return; }
+      }
       var menu = $('levelMenu');
-      if (!menu || menu.style.display === 'none') return;
-      if ($('levelWrap') && $('levelWrap').contains(e.target)) return;
-      closeLevelMenu();
+      if (menu && menu.style.display !== 'none' && !($('levelWrap') && $('levelWrap').contains(e.target))) closeLevelMenu();
+    });
+    // 手机上点浮层以外区域自动收起侧栏
+    document.addEventListener('click', function (e) {
+      if (!isNarrow() || !e.target.closest || e.target.closest('.tree1,.tree2,.rail')) return;
+      var changed = false;
+      ['t1', 't2'].forEach(function (k) { if (!colFolded(k)) { S.colFold[k] = true; changed = true; } });
+      if (changed) { saveColFold(); syncColVis(); }
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLevelMenu(); });
     initSplitter();
@@ -1789,9 +1841,29 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
   function saveColW() {
     try { localStorage.setItem('gbqColW', JSON.stringify({ t1: COLW.t1, t2: COLW.t2 })); } catch (e) {}
   }
+  // 整栏展开 / 折叠：桌面默认展开、手机默认收起；用户点过之后按用户选择（存 localStorage）
+  function isNarrow() { return !!(window.matchMedia && window.matchMedia('(max-width:760px)').matches); }
+  function colFolded(k) { var v = S.colFold[k]; return v === undefined || v === null ? isNarrow() : !!v; }
+  function saveColFold() {
+    try { localStorage.setItem('gbqColFold', JSON.stringify(S.colFold)); } catch (e) {}
+  }
+  function colAllowed(k) { return k === 't1' || S.tab === 'fbfx' || S.tab === 'qt' || S.tab === 'hj'; }
   function syncColVis() {
-    var t2 = $('tree2'), s2 = $('hs2');
-    if (t2 && s2) s2.style.display = t2.style.display === 'none' ? 'none' : '';
+    ['t1', 't2'].forEach(function (k) {
+      var el = colEl(k), rail = $(k === 't1' ? 'rail1' : 'rail2'), sp = $(k === 't1' ? 'hs1' : 'hs2');
+      var allowed = colAllowed(k), show = allowed && !colFolded(k);
+      if (el) { el.style.display = show ? '' : 'none'; el.classList.toggle('folded', !show); }
+      if (rail) rail.style.display = (allowed && colFolded(k)) ? 'flex' : 'none';
+      if (sp) sp.style.display = show ? '' : 'none';
+    });
+  }
+  function setColFold(k, fold) {
+    S.colFold[k] = !!fold;
+    if (isNarrow() && !fold) { // 手机上同时只展开一栏，避免两块浮层叠在一起
+      var other = k === 't1' ? 't2' : 't1';
+      if (!colFolded(other)) S.colFold[other] = true;
+    }
+    saveColFold(); syncColVis();
   }
   function bindCol(spId, k) {
     var sp = $(spId), el = colEl(k);
@@ -1825,6 +1897,10 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
       var s = JSON.parse(localStorage.getItem('gbqColW') || 'null');
       if (s && s.t1) applyColW('t1', s.t1);
       if (s && s.t2) applyColW('t2', s.t2);
+    } catch (e) {}
+    try {
+      var f = JSON.parse(localStorage.getItem('gbqColFold') || 'null');
+      if (f) { if (f.t1 !== undefined) S.colFold.t1 = !!f.t1; if (f.t2 !== undefined) S.colFold.t2 = !!f.t2; }
     } catch (e) {}
     bindCol('hs1', 't1');
     bindCol('hs2', 't2');
@@ -2143,6 +2219,15 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
   // 表格行内的展开箭头（比字符 ▾ / ▸ 更锐利）
   var CARET_OPEN = '<svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(90deg)"><path d="M4.6 2.5 8.1 6l-3.5 3.5"/></svg>';
   var CARET_CLOSED = '<svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 2.5 8.1 6l-3.5 3.5"/></svg>';
+  // 侧栏标题栏：标题 + 计数 + 整栏收起按钮（收起后由 .rail 窄条恢复）
+  var COL_FOLD_ICON = '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.8 2.5 4.4 6l3.4 3.5"/></svg>';
+  function treeHd(title, count, col) {
+    var t = esc(title);
+    return '<div class="tree-hd"><span>' + t + '</span><span class="hd-r"><span class="cnt">' +
+      esc(count === undefined || count === null ? '' : count) + '</span>' +
+      '<button type="button" class="tcol" data-col="' + col + '" title="收起' + t + '栏" aria-label="收起' + t + '栏">' +
+      COL_FOLD_ICON + '</button></span></div>';
+  }
   // 一行树节点：层级导引线 → 展开箭头 → 类型图标 → 名称 → 计数
   function treeRow(o) {
     var depth = o.depth || 0, pad = TPAD + depth * TSTEP, h = '', guides = o.guides || [];
@@ -2171,6 +2256,12 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
     S.unit = idx; S.section = ''; S.picked = null; S.collapsed = {};
     renderTrees(); renderGrid();
   }
+  // 手机上选完单位 / 分部 / 分类后自动收起浮层，立即看到数据
+  function mobilePicked(id) {
+    if (!isNarrow()) return;
+    S.colFold[id === 'tree1' ? 't1' : 't2'] = true;
+    saveColFold(); syncColVis();
+  }
   function bindTreeClicks() {
     ['tree1', 'tree2'].forEach(function (id) {
       var el = $(id);
@@ -2181,14 +2272,14 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
         var row = t.closest ? t.closest('.tn') : null;
         if (tg && tg.getAttribute('data-tg')) { toggleTree(tg.getAttribute('data-tg')); return; }
         if (!row) return;
-        if (row.hasAttribute('data-u')) return selectUnit(Number(row.getAttribute('data-u')));
+        if (row.hasAttribute('data-u')) { selectUnit(Number(row.getAttribute('data-u'))); mobilePicked(id); return; }
         if (row.hasAttribute('data-s')) {
           S.section = row.getAttribute('data-s');
           S.collapsed['s' + S.section] = false; // 跳转后该分部显式展开，不会只剩一个没有内容的箭头
-          renderTrees(); renderGrid(); return;
+          renderTrees(); renderGrid(); mobilePicked(id); return;
         }
-        if (row.hasAttribute('data-q')) { S.qtItem = row.getAttribute('data-q'); renderTrees(); renderGrid(); return; }
-        if (row.hasAttribute('data-h')) { S.hjCat = Number(row.getAttribute('data-h')); renderTrees(); renderGrid(); return; }
+        if (row.hasAttribute('data-q')) { S.qtItem = row.getAttribute('data-q'); renderTrees(); renderGrid(); mobilePicked(id); return; }
+        if (row.hasAttribute('data-h')) { S.hjCat = Number(row.getAttribute('data-h')); renderTrees(); renderGrid(); mobilePicked(id); return; }
         var g = row.querySelector('.tg[data-tg]');
         if (g) toggleTree(g.getAttribute('data-tg'));
       });
@@ -2197,7 +2288,7 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
 
   function renderTrees() {
     var d = S.data;
-    var h = '<div class="tree-hd"><span>工程结构</span><span class="cnt">' + d.counts.units + '</span></div>';
+    var h = treeHd('工程结构', d.counts.units, 't1');
     var nodes = d.project.hierarchy, children = {};
     nodes.forEach(function (n) { var k = String(n.pid); (children[k] = children[k] || []).push(n); });
     function walk(pid, depth, guides) {
@@ -2254,7 +2345,7 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
     }
     var total = u ? (qMode ? u.quota_items.filter(function (q) { return q.namespace === 'FBFX'; })
       : u.bill_items.filter(function (b) { return b.namespace === 'FBFX'; })).length : 0;
-    var h2 = '<div class="tree-hd"><span>分部 / 专业</span><span class="cnt">' + total + '</span></div>';
+    var h2 = treeHd('分部 / 专业', total, 't2');
     var childMap = {};
     secs.forEach(function (s) {
       var k = String(s.pid === null || s.pid === undefined ? -1 : s.pid);
@@ -2288,7 +2379,7 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
   // 其他项目树：OtherItemTitle 分组 + OtherItem 明细（按原生分类）
   function renderOtherTree(u) {
     var titles = u ? (u.other_titles || []) : [], items = u ? (u.other_items || []) : [];
-    var h = '<div class="tree-hd"><span>其他项目</span><span class="cnt">' + items.length + '</span></div>';
+    var h = treeHd('其他项目', items.length, 't2');
     h += treeRow({ depth: 0, guides: [], icon: 'list', iconCls: 's', name: '全部', count: items.length,
       on: S.qtItem === '', attrs: ' data-q=""', title: '全部' });
     var childMap = {};
@@ -2338,7 +2429,7 @@ html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
   function renderResCatTree(u) {
     var cats = u ? (u.resource_categories || []) : [];
     var all = u ? u.resources.length : 0;
-    var h = '<div class="tree-hd"><span>人材机分类</span><span class="cnt">' + all + '</span></div>';
+    var h = treeHd('人材机分类', all, 't2');
     h += treeRow({ depth: 0, guides: [], icon: 'list', iconCls: 's', name: '所有人材机', count: all,
       on: S.hjCat === -1, attrs: ' data-h="-1"', title: '所有人材机' });
     RES_TABLES.forEach(function (t, i) {
