@@ -1,0 +1,3708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>计价文件无锁预览工具</title>
+<style>
+:root{
+  --bg:#eef1f5; --panel:#ffffff; --bar:#f7f9fb; --line:#e2e7ed; --line2:#eef1f5;
+  --tx:#1d2530; --tx2:#68758a; --tx3:#9aa6b6;
+  --accent:#2563a8; --accent-bg:#eaf2fb; --sel:#e8f1fb; --hover:#f4f7fb; --selrow:#d7e7f8;
+  --green:#f2f9ee; --green-line:#d6e9c9; --blue:#eef5fd; --blue-line:#cfe1f4;
+  --mauve:#9d3f95; --orange:#c67c12; --warn:#a8620f;
+  --chip:rgba(18,28,42,.05); --guide:rgba(18,28,42,.11); --shadow:0 1px 2px rgba(16,24,40,.06);
+}
+html[data-theme="dark"]{
+  --bg:#0f1419; --panel:#161c23; --bar:#1c232b; --line:#2a333d; --line2:#222a33;
+  --tx:#dce4ee; --tx2:#98a5b4; --tx3:#6d7a8a;
+  --accent:#74b0e4; --accent-bg:#1d3244; --sel:#1b2b3b; --hover:#1e262f; --selrow:#22415c;
+  --green:#1d2b22; --green-line:#2f4a37; --blue:#1a2836; --blue-line:#2c465f;
+  --mauve:#e2a0d8; --orange:#e0a85c; --warn:#dda96b;
+  --chip:rgba(255,255,255,.07); --guide:rgba(255,255,255,.13); --shadow:0 1px 2px rgba(0,0,0,.3);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:12px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+input[type=checkbox]{width:13px;height:13px;accent-color:var(--accent);vertical-align:-2px;cursor:pointer}
+button{cursor:pointer}
+.app{display:flex;flex-direction:column;height:100vh}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(18,28,42,.18);border:3px solid transparent;border-radius:8px;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(18,28,42,.32);border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);background-clip:padding-box}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.3);background-clip:padding-box}
+
+/* title bar */
+.title{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.title .logo{flex:none;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--tx);font-size:12.5px;letter-spacing:.01em;white-space:nowrap}
+.title .logo .mark{width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;
+  background:linear-gradient(140deg,#3f86c9,#1f5c99);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 1px 2px rgba(16,40,70,.25)}
+.title .file{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;height:22px;padding:0 9px;
+  color:var(--tx2);font-size:11.5px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:var(--chip);border-radius:7px}
+.btn{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:4px;height:26px;background:var(--panel);border:1px solid var(--line);border-radius:7px;
+  padding:0 11px;line-height:1;white-space:nowrap;font-size:11.5px;color:var(--tx2);transition:background .15s,border-color .15s,color .15s}
+.btn svg{flex:none}
+.btn:hover{background:var(--hover);color:var(--tx)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 1px 2px rgba(37,99,168,.28)}
+.btn.primary:hover{filter:brightness(1.07);color:#fff}
+.btn.mini{height:26px;padding:0 10px;font-size:11.5px}
+#detailBtn.on{background:var(--accent-bg);border-color:rgba(37,99,168,.32);color:var(--accent);font-weight:600}
+#detailBtn.on:hover{background:var(--accent-bg);color:var(--accent)}
+html[data-theme="dark"] #detailBtn.on{border-color:rgba(116,176,228,.4)}
+.spacer{flex:1}
+.searchbox{position:relative;flex:0 1 198px;min-width:118px;display:flex;align-items:center}
+.searchbox .si{position:absolute;left:8px;display:flex;color:var(--tx3);pointer-events:none}
+#search{width:100%;height:26px;line-height:24px;border:1px solid var(--line);border-radius:7px;background:var(--panel);
+  padding:0 9px 0 26px;outline:none;font-size:11.5px;transition:border-color .15s,box-shadow .15s}
+#search::placeholder{color:var(--tx3)}
+#search:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+/* 显示层级：自定义下拉（原生 select 的标签在部分浏览器无法保证文字水平/垂直居中） */
+.lvwrap{position:relative;flex:none;display:inline-flex}
+#levelSel{position:relative;display:inline-flex;align-items:center;justify-content:center;height:26px;min-width:76px;
+  padding:0 15px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--tx2);
+  font-size:11.5px;line-height:1;white-space:nowrap;outline:none;
+  transition:background .15s,border-color .15s,box-shadow .15s,color .15s}
+#levelSel .tx{display:block;line-height:1;text-align:center}
+#levelSel .car{position:absolute;right:4px;top:50%;transform:translateY(-50%);color:var(--tx3);transition:transform .15s,color .15s}
+#levelSel:hover{background:var(--hover);color:var(--tx)}
+#levelSel[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg);color:var(--accent)}
+#levelSel[aria-expanded="true"] .car{transform:translateY(-50%) rotate(180deg);color:var(--accent)}
+.lvmenu{position:absolute;top:31px;right:0;z-index:90;min-width:100%;padding:4px;background:var(--panel);
+  border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 26px rgba(16,24,40,.18)}
+.lvmenu button{display:flex;align-items:center;gap:5px;width:100%;height:26px;padding:0 8px;border:0;border-radius:5px;
+  background:none;color:var(--tx2);font-size:11.5px;line-height:1;white-space:nowrap;text-align:left}
+.lvmenu button:hover{background:var(--hover);color:var(--tx)}
+.lvmenu button.on{background:var(--accent-bg);color:var(--accent);font-weight:600}
+.lvmenu button::before{content:'✓';flex:none;width:9px;font-size:10px;line-height:1;color:var(--accent);visibility:hidden}
+.lvmenu button.on::before{visibility:visible}
+
+/* tabs */
+.tabs{height:36px;flex:none;display:flex;align-items:stretch;gap:2px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
+.tabs button{position:relative;height:36px;padding:0 12px;background:none;border:0;color:var(--tx2);font-size:12px;white-space:nowrap;transition:color .15s}
+.tabs button:hover{color:var(--tx)}
+.tabs button.on{color:var(--accent);font-weight:600}
+.tabs button.on::after{content:'';position:absolute;left:9px;right:9px;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--accent)}
+
+
+/* main split + 可拖动列宽 */
+.main{flex:1;min-height:0;display:flex;background:var(--panel)}
+.tree1,.tree2{flex:none;background:var(--panel);overflow:auto;overflow-x:hidden;padding-bottom:10px}
+.tree1{width:216px}
+.tree2{width:214px}
+.hsplit{width:6px;flex:none;cursor:ew-resize;position:relative;touch-action:none;z-index:2;background:var(--panel)}
+.hsplit::before{content:'';position:absolute;left:2px;top:0;bottom:0;width:1px;background:var(--line);transition:background .12s}
+.hsplit:hover,.hsplit.drag{background:var(--accent-bg)}
+.hsplit:hover::before,.hsplit.drag::before{background:var(--accent)}
+.tree-hd{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:8px 10px 7px;background:var(--panel);border-bottom:1px solid var(--line2);
+  font-size:11px;font-weight:600;color:var(--tx2);letter-spacing:.02em}
+.tree-hd .hd-r{flex:none;display:inline-flex;align-items:center;gap:5px}
+.tree-hd .cnt{flex:none;font-weight:500;font-size:10.5px;color:var(--tx2);background:var(--chip);
+  border-radius:99px;padding:1px 7px;font-variant-numeric:tabular-nums}
+/* 整栏展开/折叠：标题栏右侧小箭头 */
+.tree-hd .tcol{flex:none;width:17px;height:17px;display:flex;align-items:center;justify-content:center;
+  padding:0;border:0;border-radius:4px;background:transparent;color:var(--tx3);transition:background .12s,color .12s}
+.tree-hd .tcol svg{transition:transform .15s}
+.tree-hd .tcol:hover{background:var(--chip);color:var(--accent)}
+.rail{display:none;flex:none;align-self:stretch;align-items:center;justify-content:center;gap:5px;width:24px;
+  padding:6px 0;border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--tx3);
+  writing-mode:vertical-rl;letter-spacing:1px;font-size:10px;line-height:1;transition:background .12s,color .12s}
+.rail svg{flex:none}
+.rail:hover{background:var(--hover);color:var(--accent)}
+/* 目录树：层级导引线 + 展开箭头 + 类型图标 + 计数胶囊 */
+.tn{position:relative;display:flex;align-items:center;height:27px;margin:1px 6px 0 5px;padding-right:6px;
+  border-radius:6px;white-space:nowrap;cursor:pointer;user-select:none;color:var(--tx)}
+.tn:hover{background:var(--hover)}
+.tn.on{background:var(--sel)}
+.tn.on::before{content:'';position:absolute;left:0;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--accent)}
+.tn.on .nm{color:var(--accent);font-weight:600}
+.tn .gd{position:absolute;top:0;bottom:0;width:1px;background:var(--guide);pointer-events:none}
+.tn .tg{flex:none;width:16px;height:16px;margin-right:1px;display:flex;align-items:center;justify-content:center;
+  border-radius:4px;color:var(--tx3);transition:background .12s,color .12s}
+.tn .tg svg{transition:transform .14s ease}
+.tn .tg.open svg{transform:rotate(90deg)}
+.tn .tg[data-tg]{cursor:pointer}
+.tn .tg[data-tg]:hover{background:var(--chip);color:var(--tx)}
+.tn .ic{flex:none;width:19px;height:19px;border-radius:5px;display:flex;align-items:center;justify-content:center;
+  margin:0 7px 0 1px;color:var(--tx3);background:var(--chip)}
+.tn .ic.k{color:#2f6fa8;background:rgba(47,111,168,.10)}
+.tn .ic.u{color:#b57a1c;background:rgba(181,122,28,.12)}
+.tn .ic.s{color:#4a5f76;background:rgba(74,95,118,.11)}
+html[data-theme="dark"] .tn .ic.k{color:#88b7e3;background:rgba(136,183,227,.13)}
+html[data-theme="dark"] .tn .ic.u{color:#e3b274;background:rgba(227,178,116,.13)}
+html[data-theme="dark"] .tn .ic.s{color:#a9b9c9;background:rgba(255,255,255,.06)}
+.tn.on .ic{background:rgba(37,99,168,.13);color:var(--accent)}
+html[data-theme="dark"] .tn.on .ic{background:rgba(116,176,228,.16);color:#a8cdea}
+.tn .ic.d{color:var(--tx3);background:transparent;margin-right:6px}
+.tn .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tn .ct{flex:none;margin-left:auto;font-size:10px;line-height:14px;color:var(--tx2);background:var(--chip);
+  border-radius:99px;padding:0 6px;font-variant-numeric:tabular-nums}
+.tn.on .ct{background:rgba(37,99,168,.14);color:var(--accent)}
+html[data-theme="dark"] .tn.on .ct{background:rgba(116,176,228,.18)}
+
+.content{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--panel)}
+.grid-wrap{flex:1;min-height:0;overflow:auto;position:relative;background:var(--panel)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
+th{position:sticky;top:0;z-index:3;background:var(--panel);color:var(--tx2);font-size:11px;font-weight:600;letter-spacing:.02em;
+  text-align:center;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:4px 8px;border-bottom:1px solid var(--line2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:270px;background:var(--panel)}
+tr.section td{background:#f3f7fb;font-weight:600;color:var(--tx)}
+tr.section.sec1 td{background:#eef4fa}
+tr.section.sec2 td{background:#f4f8fb}
+tr.section.sec3 td{background:#f8fafc}
+tr.section.sec4 td{background:#fbfcfe}
+tr.section.sec1 td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+html[data-theme="dark"] tr.section td{background:#1b232c}
+html[data-theme="dark"] tr.section.sec1 td{background:#1c2733}
+html[data-theme="dark"] tr.section.sec2 td{background:#19212a}
+html[data-theme="dark"] tr.section.sec3 td{background:#171e26}
+html[data-theme="dark"] tr.section.sec4 td{background:#161c23}
+tr.bill td{background:var(--rowbill,var(--green))}
+tr.quota td{background:var(--rowquota,var(--blue))}
+/* 自定义行底色时，按亮度统一该行文字色（含项目特征），保证对比度 */
+html[data-rowc-bill] tr.bill td{color:var(--rowbill-tx)}
+html[data-rowc-quota] tr.quota td{color:var(--rowquota-tx)}
+tr.material td{background:var(--panel);color:var(--mauve)}
+td.seq{text-align:center;color:var(--tx3);padding-left:2px;padding-right:2px;font-variant-numeric:tabular-nums}
+td.secname{font-weight:600}
+td.multi{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35;vertical-align:top}
+tbody tr.hide{display:none}
+tbody tr:hover td{filter:brightness(.975)}
+/* 选中行整行一块高亮：外框 + 左强调条，内部不再画单元格分割线 */
+tbody tr.picked td{background:var(--selrow);box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent)}
+tbody tr.picked td:first-child{box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent),inset 2px 0 0 var(--accent)}
+tbody tr.picked td:last-child{box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent),inset -1px 0 0 var(--accent)}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.cat{text-align:center;color:var(--tx2)}
+td.match{background:#fff3c4;color:#7a4a00}
+html[data-theme="dark"] td.match{background:#4c3f1c;color:#f0d38a}
+.tw{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-right:3px;border-radius:4px;
+  color:var(--tx2);cursor:pointer;vertical-align:-2px;transition:background .1s,color .1s,transform .1s}
+.tw svg{display:block;pointer-events:none}
+.tw:hover{background:var(--chip);color:var(--tx)}
+.tw:active{transform:scale(.86)}
+.tw.ph{visibility:hidden;cursor:inherit}
+.tw.ph:hover{background:transparent}
+.feature{color:#141a21;font-size:11px}
+html[data-theme="dark"] .feature{color:#dbe4ef}
+tr.section td{cursor:default}
+
+/* detail pane */
+.splitter{height:8px;flex:none;cursor:ns-resize;touch-action:none;position:relative;background:var(--panel)}
+.splitter::before{content:'';position:absolute;left:0;right:0;top:3px;height:1px;background:var(--line);transition:background .12s}
+.splitter:hover::before{background:var(--accent)}
+.splitter:hover{background:var(--accent-bg)}
+.detail{height:41%;min-height:80px;flex:none;display:flex;flex-direction:column;background:var(--panel)}
+.detail-hd{height:31px;flex:none;display:flex;align-items:center;gap:8px;background:var(--panel);border-bottom:1px solid var(--line2);padding:0 10px}
+.detail-hd button{flex:0 1 auto;min-width:0;border:0;background:var(--accent-bg);color:var(--accent);padding:4px 10px;border-radius:6px;
+  font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
+.detail-hd .hint{flex:none;white-space:nowrap;color:var(--tx3);font-size:10.5px}
+.detail-hd button.on{background:var(--accent-bg);color:var(--accent);font-weight:600}
+/* 一个清单下有多个定额时，用标签切换 */
+.dq-tabs{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;padding:2px 0}
+.dq-tabs::-webkit-scrollbar{height:0}
+.dq .t{max-width:148px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dq{flex:none;display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border:1px solid var(--line);
+  border-radius:6px;background:var(--panel);color:var(--tx2);font-size:10.5px;white-space:nowrap;transition:all .12s}
+.dq:hover{background:var(--hover);color:var(--tx)}
+.dq.on{background:var(--accent-bg);border-color:rgba(37,99,168,.32);color:var(--accent);font-weight:600}
+html[data-theme="dark"] .dq.on{border-color:rgba(116,176,228,.4)}
+.dq .n{font-size:9.5px;line-height:13px;padding:0 5px;border-radius:9px;background:var(--chip);color:inherit;font-variant-numeric:tabular-nums}
+.dq.on .n{background:rgba(37,99,168,.16)}
+html[data-theme="dark"] .dq.on .n{background:rgba(116,176,228,.2)}
+.detail-body{flex:1;min-height:0;overflow:auto}
+.detail-body table{font-size:11px}
+.detail-body th{top:0}
+.detail-body td{padding:3px 8px}
+.detail-body tr.material td{color:var(--mauve);background:rgba(157,63,149,.05)}
+html[data-theme="dark"] .detail-body tr.material td{background:rgba(226,160,216,.10)}
+.empty{padding:22px;color:var(--tx3);text-align:center;font-size:11.5px}
+
+/* status */
+.status{height:26px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);
+  border-top:1px solid var(--line);color:var(--tx2);font-size:11px;white-space:nowrap;overflow:hidden}
+.status b{font-weight:600;color:var(--tx)}
+
+/* drop / start */
+.start{flex:1;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(900px 380px at 50% -10%,var(--accent-bg),var(--bg) 72%)}
+.drop{width:min(640px,84vw);border:1px solid var(--line);border-radius:16px;background:var(--panel);
+  padding:38px 34px;text-align:center;box-shadow:0 14px 36px -16px rgba(16,24,40,.22),0 1px 2px rgba(16,24,40,.05)}
+.drop.over{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-bg),0 14px 36px -16px rgba(16,24,40,.22)}
+.drop .di{width:46px;height:46px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;border-radius:13px;
+  background:linear-gradient(140deg,#3f86c9,#1f5c99);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 6px 16px -6px rgba(31,92,153,.55)}
+.drop h2{margin:0 0 8px;font-size:17px;letter-spacing:.01em;font-weight:600}
+.drop p{color:var(--tx2);margin:6px 0;line-height:1.7;font-size:11.5px}
+.drop .big{margin-top:22px;height:34px;padding:0 24px;font-size:12.5px;border-radius:8px}
+.drop .hint{font-size:11px}
+.bar-progress{height:5px;background:var(--chip);border-radius:99px;overflow:hidden;margin-top:18px;display:none}
+.bar-progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .18s}
+.msg{margin-top:10px;color:var(--tx2);min-height:16px;font-size:11.5px}
+.msg.err{color:#c0392b}
+.convert{display:none;flex:1;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+.convert .bar-progress{display:block;width:340px}
+
+/* cost analysis */
+.cost-wrap{min-width:100%;width:max-content}
+table.cost{font-size:11px;width:max-content}
+table.cost th{background:var(--bar);text-align:center;font-size:11px;line-height:1.35;padding:6px;white-space:normal;color:var(--tx2);font-weight:600}
+table.cost td{padding:3px 7px;font-size:11px}
+table.cost td.nm{font-weight:600;color:var(--tx)}
+table.cost tr.cost-row:nth-child(even) td:not(.evalb){background:#fafbfd}
+html[data-theme="dark"] table.cost tr.cost-row:nth-child(even) td:not(.evalb){background:#1a2028}
+table.cost th.evalb{background:var(--accent-bg);color:var(--accent)}
+table.cost td.evalb{background:rgba(37,99,168,.05)}
+table.cost tr.total td.evalb{background:rgba(37,99,168,.12)}
+html[data-theme="dark"] table.cost th.evalb{background:#1d3244;color:#9cc6e9}
+html[data-theme="dark"] table.cost td.evalb{background:rgba(116,176,228,.07)}
+html[data-theme="dark"] table.cost tr.total td.evalb{background:rgba(116,176,228,.15)}
+table.cost tr.total td{background:var(--accent-bg);font-weight:600;color:var(--tx)}
+html[data-theme="dark"] table.cost tr.total td{background:#1d3244}
+table.cost td.seq{width:40px}
+table.cost .ord{color:var(--tx2)}
+.cost-3cai{padding:10px 12px 16px;width:max-content;min-width:520px}
+.cost-3cai-hd{font-weight:600;font-size:11px;margin-bottom:5px}
+.cost-3cai table{width:420px;font-size:11px}
+.cost-3cai th{background:var(--bar);text-align:center;padding:3px 6px}
+.cost-3cai td{padding:2px 6px}
+.cost-3cai .hint{margin-top:5px}
+
+/* other items / resource summary / fee summary */
+.hjbar{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:16px;height:31px;padding:0 10px;
+  background:var(--bar);border-bottom:1px solid var(--line);font-size:11px;color:var(--tx2);white-space:nowrap}
+.hjbar label{cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.hjbar b{color:var(--tx);font-weight:600}
+.hjbar .hint{margin-left:auto}
+th.mk{background:var(--accent-bg);color:var(--accent)}
+html[data-theme="dark"] th.mk{background:#1d3244;color:#9cc6e9}
+td.mkcol{background:rgba(37,99,168,.03)}
+html[data-theme="dark"] td.mkcol{background:rgba(116,176,228,.05)}
+td.material{color:var(--mauve)}
+
+/* overview pages */
+.cards{padding:12px;overflow:auto;flex:1}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card h3{font-size:12px;margin:0 0 9px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:5px 16px;color:var(--tx2)}
+.kv b{color:var(--tx);font-weight:600}
+.ov2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:1100px){.ov2{grid-template-columns:1fr}}
+.mono{font-family:Consolas,Monaco,monospace;font-size:11px}
+.hint{color:var(--tx2);font-size:11px}
+.warn{color:var(--warn)}
+
+/* 新点（Epoint）加密容器识别面板 */
+.epoint{flex:1;display:none;flex-direction:column;overflow:auto;padding:16px;gap:12px;background:var(--bg)}
+.ep-hd{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px 15px;box-shadow:var(--shadow)}
+.ep-hd b{font-size:13px}
+.ep-badge{flex:none;background:var(--accent-bg);color:var(--accent);border:1px solid transparent;border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:600;letter-spacing:.02em}
+html[data-theme="dark"] .ep-badge{background:#1d3244;color:#9cc6e9}
+.ep-warn{background:#fdf8ec;border:1px solid #eee0bd;color:#6f5714;border-radius:10px;padding:11px 13px;font-size:11.5px;line-height:1.75}
+html[data-theme="dark"] .ep-warn{background:#3a3020;border-color:#5c4a25;color:#e6cd92}
+.ep-warn code{font-family:Consolas,Monaco,monospace;background:rgba(0,0,0,.05);border-radius:3px;padding:0 3px}
+html[data-theme="dark"] .ep-warn code{background:rgba(255,255,255,.08)}
+.ep-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.ep-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;box-shadow:var(--shadow)}
+.ep-card span{display:block;color:var(--tx2);font-size:11px}
+.ep-card b{display:block;font-size:18px;font-weight:600;margin-top:4px;color:var(--accent)}
+.ep-card i{display:block;font-style:normal;color:var(--tx2);font-size:10.5px;margin-top:3px}
+.ep-line{font-size:11.5px;color:var(--tx2)}
+.ep-line code{font-family:Consolas,Monaco,monospace;color:var(--tx)}
+.ep-tbl{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:46vh;box-shadow:var(--shadow)}
+.ep-tbl table{font-size:11.5px}
+.ep-tbl th{position:sticky;top:0;background:var(--bar)}
+.ep-tbl tr.ep-enc td{color:#9a5b12}
+html[data-theme="dark"] .ep-tbl tr.ep-enc td{color:#e0b276}
+.ep-tbl tr.ep-zip td{color:var(--tx2)}
+.ep-tip{font-size:11.5px;color:var(--tx2);line-height:1.75;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:11px 13px}
+.ep-actions{display:flex;gap:8px;padding-bottom:8px}
+
+/* 导出清单弹窗 */
+.mask{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(15,22,32,.26)}
+.dlg{width:max-content;min-width:min(560px,94vw);max-width:min(920px,94vw);max-height:80vh;display:flex;flex-direction:column;background:var(--panel);
+  border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  box-shadow:0 24px 64px -26px rgba(16,24,40,.5),0 2px 6px rgba(16,24,40,.08)}
+.dlg-hd{display:flex;align-items:baseline;gap:9px;padding:12px 14px 11px;border-bottom:1px solid var(--line2);min-width:0}
+.dlg-hd b{font-size:12.5px;font-weight:600;flex:none}
+.dlg-tip{font-size:11px;color:var(--tx3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlg-bar{display:flex;align-items:center;gap:10px;padding:7px 14px;background:var(--bar);
+  border-bottom:1px solid var(--line2);font-size:11px;color:var(--tx2);white-space:nowrap;overflow:hidden;min-width:0}
+.dlg-bar label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;flex:none}
+.dlg-bar .hint{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dlg-body{flex:1;min-height:0;overflow:auto;padding:5px 8px 8px}
+.dlg-ft{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line2);min-width:0}
+.dlg-ft .msg{margin:0;font-size:11px;min-height:0;flex:1 1 auto;width:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlg-ft .btn{flex:none}
+.unit-row{display:flex;align-items:center;gap:8px;min-height:29px;padding:4px 6px;border-radius:7px;cursor:pointer;font-size:12px;color:var(--tx)}
+.unit-row:hover{background:var(--hover)}
+.unit-row input{flex:none;margin:0}
+.unit-row .un{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.unit-row .uc{flex:none;font-size:10.5px;color:var(--tx2);background:var(--chip);border-radius:99px;padding:1px 7px}
+.unit-row .um{flex:none;width:104px;text-align:right;font-size:11px;color:var(--tx2);font-variant-numeric:tabular-nums}
+
+/* 右键「深色 / 浅色」按钮：行背景色设置 */
+.cmenu{position:fixed;z-index:70;min-width:186px;display:none;background:var(--panel);border:1px solid var(--line);
+  border-radius:11px;padding:6px;box-shadow:0 18px 44px -20px rgba(16,24,40,.5),0 2px 6px rgba(16,24,40,.1)}
+.cmenu-hd{padding:3px 7px 6px;font-size:10.5px;color:var(--tx3)}
+.crow{display:flex;align-items:center;gap:8px;height:30px;padding:0 7px;border-radius:7px;font-size:11.5px;color:var(--tx);cursor:pointer}
+.crow:hover{background:var(--hover)}
+.crow span{flex:1}
+.crow input[type=color]{flex:none;width:26px;height:20px;padding:0;border:1px solid var(--line);border-radius:5px;background:none;cursor:pointer}
+.crow input[type=color]::-webkit-color-swatch-wrapper{padding:2px}
+.crow input[type=color]::-webkit-color-swatch{border:0;border-radius:3px}
+.cmenu-ft{display:flex;gap:6px;padding:4px 7px 2px;border-top:1px solid var(--line2);margin-top:4px}
+.cmenu-ft .btn{height:24px;font-size:11px;flex:1}
+
+/* ---------- 手机适配 ---------- */
+@media(max-width:760px){
+  .title{height:auto;min-height:38px;flex-wrap:wrap;gap:6px;padding:5px 8px}
+  .title .logo .lg-tx,.title .file,.title .spacer{display:none}
+  .title .searchbox{flex:1 1 96px;min-width:96px}
+  .title .btn.mini{padding:0 6px;font-size:10.5px}
+  .tabs{padding:0 5px}
+  .tabs button{padding:0 9px}
+  .main{position:relative}
+  .rail{width:26px;font-size:10px}
+  /* 手机展开的侧栏浮在数据区上方，不挤压表格；同一时刻只展开一个 */
+  .tree1,.tree2{position:absolute;top:0;bottom:0;left:0;z-index:22;width:min(78vw,290px)!important;
+    box-shadow:0 6px 22px rgba(16,24,40,.18)}
+  html[data-theme="dark"] .tree1,html[data-theme="dark"] .tree2{box-shadow:0 6px 22px rgba(0,0,0,.5)}
+  .hsplit{display:none!important}
+  table{min-width:760px}
+  th,td{padding:5px 7px;font-size:11px}
+  .detail{height:34%}
+  .detail-hd .hint{display:none}
+  .dlg{width:96vw!important;min-width:0!important;max-width:96vw!important}
+  .dlg-bar{flex-wrap:wrap;height:auto;min-height:0;padding:6px 8px}
+  .dlg-bar .hint{display:none}
+  .unit-row .um{width:80px}
+  .status{padding:0 8px}
+  .drop{width:94vw!important;padding:20px 16px}
+  .bar-progress{width:92vw!important}
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="title">
+    <span class="logo"><i class="mark"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.1" y="7.3" width="9.8" height="6.5" rx="1.7"/><path d="M5.6 7.3V5.2a2.4 2.4 0 0 1 4.7-.6"/></svg></i><span class="lg-tx">计价无锁预览</span></span>
+    <span class="file" id="fileName">未打开工程</span>
+    <span class="spacer"></span>
+    <span class="lvwrap" id="levelWrap"><button type="button" id="levelSel" title="显示层级：默认展开到该级，箭头可随时手动展开 / 折叠" aria-haspopup="true" aria-expanded="false"><span class="tx" id="levelTx">全部</span><svg class="car" viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.3 4 5 6.7 7.7 4"/></svg></button>
+      <div class="lvmenu" id="levelMenu" style="display:none">
+        <button type="button" data-v="s1">一级分部</button>
+        <button type="button" data-v="s2">二级分部</button>
+        <button type="button" data-v="s3">三级分部</button>
+        <button type="button" data-v="s4">四级分部</button>
+        <button type="button" data-v="bill">清单</button>
+        <button type="button" data-v="quota">定额</button>
+        <button type="button" data-v="all">全部</button>
+      </div></span>
+    <span class="searchbox"><span class="si"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7.1" cy="7.1" r="4.3"/><path d="m10.4 10.4 3 3"/></svg></span>
+      <input id="search" placeholder="搜索清单 / 定额 / 人材机…"></span>
+    <button class="btn mini" id="detailBtn" aria-pressed="true" title="显示 / 隐藏工料机窗口"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2.6" width="12" height="10.8" rx="2"/><path d="M2 9.5h12"/><path d="M4.5 11.9h3"/></svg>工料机</button>
+    <button class="btn mini" id="exportBtn" title="把当前工程打包成可单独双击打开的快照 HTML">导出 HTML</button>
+    <button class="btn mini" id="xlsxBtn" title="勾选需要的单位工程，导出 Excel 清单（每个单位工程一个工作表）">导出清单</button>
+    <button class="btn mini" id="themeBtn">深色</button>
+  </div>
+  <div class="tabs" id="tabs" style="display:none"></div>
+  <div class="start" id="startView">
+    <div class="drop" id="dropZone">
+      <div class="di"><svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.1" y="7.3" width="9.8" height="6.5" rx="1.7"/><path d="M5.6 7.3V5.2a2.4 2.4 0 0 1 4.7-.6"/></svg></div>
+      <h2>选择或拖入计价文件</h2>
+      <p>全程在本机浏览器内只读解析，不启动计价软件、不占用原文件、不上传任何数据。</p>
+      <p class="hint">广联达：.gbq7 / .gbq6（清单与定额模式均可读）&nbsp;·&nbsp;新点：.EYS11 / .emjyx（识别容器结构，加密数据段不破解）</p>
+      <button class="btn primary big" id="pickBtn">选择计价文件</button>
+      <input type="file" id="fileInput" accept=".gbq7,.gbq6,.gbq,.eys,.eys11,.een,.emjyx,.gc" hidden>
+      <div class="msg" id="msg1"></div>
+    </div>
+  </div>
+  <div class="convert" id="convertView" style="display:none">
+    <h2 style="margin:0;font-size:14px">正在解析工程</h2>
+    <div class="bar-progress" id="progressBar" style="display:block"></div>
+    <div class="msg" id="msg2"></div>
+    <div class="hint">首次解析 10~20 MB 工程约需数秒，请稍候</div>
+  </div>
+  <div class="epoint" id="epointView" style="display:none"></div>
+  <div class="main" id="workView" style="display:none">
+    <button type="button" class="rail" id="rail1" data-col="t1" title="展开工程结构栏"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.5 7.6 6l-3.4 3.5"/></svg><span>工程结构</span></button>
+    <div class="tree1" id="tree1"></div>
+    <div class="hsplit" id="hs1" title="拖动调整工程结构列宽（双击恢复默认）"></div>
+    <button type="button" class="rail" id="rail2" data-col="t2" title="展开分部 / 专业栏"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.5 7.6 6l-3.4 3.5"/></svg><span>分部 / 专业</span></button>
+    <div class="tree2" id="tree2"></div>
+    <div class="hsplit" id="hs2" title="拖动调整分部 / 专业列宽（双击恢复默认）"></div>
+    <div class="content">
+      <div class="grid-wrap" id="grid"></div>
+      <div class="splitter" id="splitter" title="拖动调整工料显示高度"></div>
+      <div class="detail" id="detail">
+        <div class="detail-hd">
+          <button class="on" id="detailTitle">工料显示</button>
+          <div class="dq-tabs" id="detailTabs"></div>
+          <span class="spacer"></span>
+          <span class="hint" id="detailHint">点击清单 / 定额行查看人材机组成</span>
+        </div>
+        <div class="detail-body" id="detailBody"><div class="empty">选中定额行后，在此显示人材机明细</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="status">
+    <span id="statusLeft">就绪 · 离线只读</span>
+    <span class="spacer"></span>
+    <span id="statusRight"></span>
+  </div>
+  <div class="cmenu" id="themeMenu">
+    <div class="cmenu-hd">行背景色（右键「深色 / 浅色」按钮）</div>
+    <label class="crow"><span>清单行底色</span><input type="color" id="colBill"></label>
+    <label class="crow"><span>定额行底色</span><input type="color" id="colQuota"></label>
+    <div class="cmenu-ft"><button class="btn mini" id="colReset">恢复默认</button></div>
+  </div>
+  <div class="mask" id="xlsxMask" style="display:none">
+    <div class="dlg" role="dialog" aria-label="导出清单">
+      <div class="dlg-hd"><b>导出清单</b><span class="dlg-tip" id="xlsxTip">勾选需要的单位工程，每个单位工程一个工作表</span></div>
+      <div class="dlg-bar">
+        <label><input type="checkbox" id="xlsxAll" checked>全选</label>
+        <label title="勾选后，列表与导出标题使用「单项工程名称-单位工程名称」"><input type="checkbox" id="xlsxPre">含单项工程名</label>
+        <span class="hint" id="xlsxCnt"></span>
+        <span class="spacer"></span>
+        <span class="hint">列：序号 / 分部 / 编码 / 名称 / 特征 / 单位 / 工程量 / 单价 / 合价</span>
+      </div>
+      <div class="dlg-body" id="xlsxList"></div>
+      <div class="dlg-ft">
+        <span class="msg" id="xlsxMsg"></span>
+        <span class="spacer"></span>
+        <button class="btn mini" id="xlsxCancel">取消</button>
+        <button class="btn mini primary" id="xlsxGo">导出 Excel</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+/* GBQ7 只读解析内核：ZIP -> GSP(Rijndael+zlib) -> 业务表。零依赖，浏览器/Node 均可运行。 */
+(function (global) {
+  'use strict';
+
+  var TE = new TextEncoder();
+  var TD_UTF8 = new TextDecoder('utf-8');
+  var TD_UTF16 = new TextDecoder('utf-16le');
+
+  function str(bytes) { return TD_UTF8.decode(bytes); }
+  function u8(bytes) { return new Uint8Array(bytes); }
+  function u32at(d, p) {
+    if (p < 0 || p + 4 > d.length) throw new Error('Truncated integer');
+    return (d[p] | (d[p + 1] << 8) | (d[p + 2] << 16) | (d[p + 3] << 24)) >>> 0;
+  }
+  function eq(d, off, arr) {
+    if (off + arr.length > d.length) return false;
+    for (var i = 0; i < arr.length; i++) if (d[off + i] !== arr[i]) return false;
+    return true;
+  }
+  function findBytes(d, needle, from) {
+    for (var i = from || 0; i <= d.length - needle.length; i++) if (eq(d, i, needle)) return i;
+    return -1;
+  }
+
+  /* ---------- Rijndael 256-bit block / 256-bit key, encrypt only ---------- */
+  var SBOX = [
+    0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+    0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+    0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+    0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+    0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+    0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+    0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+    0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+    0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+    0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+    0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+    0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+    0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+    0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+    0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+    0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16
+  ];
+  var ALOG = [1], LOG = new Array(256).fill(0);
+  for (var i = 0; i < 255; i++) {
+    var j = (ALOG[ALOG.length - 1] << 1) ^ ALOG[ALOG.length - 1];
+    if (j & 0x100) j ^= 0x11b;
+    ALOG.push(j);
+  }
+  for (i = 1; i < 255; i++) LOG[ALOG[i]] = i;
+  function gmul(a, b) {
+    if (!a || !b) return 0;
+    return ALOG[(LOG[a & 255] + LOG[b & 255]) % 255];
+  }
+  var G = [[2,1,1,3],[3,2,1,1],[1,3,2,1],[1,1,3,2]];
+  function mul4(s, bs) {
+    var r = 0;
+    for (var i = 0; i < 4; i++) { r = (r << 8) | gmul(s, bs[i]); }
+    return r >>> 0;
+  }
+  var T = [];
+  for (i = 0; i < 256; i++) {
+    var s = SBOX[i];
+    T.push([mul4(s, G[0]), mul4(s, G[1]), mul4(s, G[2]), mul4(s, G[3])]);
+  }
+  var RCON = [1];
+  for (i = 1; i < 30; i++) RCON.push(gmul(2, RCON[i - 1]));
+
+  function Rijndael256(key) {
+    var kc = 8, bc = 8, rounds = 14, total = (rounds + 1) * bc;
+    var Ke = [];
+    for (var r = 0; r <= rounds; r++) Ke.push(new Array(bc).fill(0));
+    var tk = [];
+    for (i = 0; i < kc; i++) {
+      tk[i] = ((key[i * 4] << 24) | (key[i * 4 + 1] << 16) | (key[i * 4 + 2] << 8) | key[i * 4 + 3]) >>> 0;
+    }
+    var t = 0, j = 0;
+    while (j < kc && t < total) { Ke[(t / bc) | 0][t % bc] = tk[j]; j++; t++; }
+    var rp = 0;
+    while (t < total) {
+      var tt = tk[kc - 1];
+      tk[0] = (tk[0] ^ ((SBOX[(tt >>> 16) & 255] << 24) ^ (SBOX[(tt >>> 8) & 255] << 16) ^
+        (SBOX[tt & 255] << 8) ^ SBOX[(tt >>> 24) & 255] ^ (RCON[rp] << 24))) >>> 0;
+      rp++;
+      for (i = 1; i < kc / 2; i++) tk[i] = (tk[i] ^ tk[i - 1]) >>> 0;
+      var t2 = tk[kc / 2 - 1];
+      tk[kc / 2] = (tk[kc / 2] ^ (SBOX[t2 & 255] ^ (SBOX[(t2 >>> 8) & 255] << 8) ^
+        (SBOX[(t2 >>> 16) & 255] << 16) ^ (SBOX[(t2 >>> 24) & 255] << 24))) >>> 0;
+      for (i = kc / 2 + 1; i < kc; i++) tk[i] = (tk[i] ^ tk[i - 1]) >>> 0;
+      j = 0;
+      while (j < kc && t < total) { Ke[(t / bc) | 0][t % bc] = tk[j]; j++; t++; }
+    }
+    this.Ke = Ke;
+  }
+  Rijndael256.prototype.encrypt = function (source) {
+    if (source.length !== 32) throw new Error('Rijndael block must be 32 bytes');
+    var bc = 8, s1 = 1, s2 = 3, s3 = 4, Ke = this.Ke, rounds = 14;
+    var t = [];
+    for (var i = 0; i < bc; i++) {
+      t[i] = (((source[i * 4] << 24) | (source[i * 4 + 1] << 16) |
+        (source[i * 4 + 2] << 8) | source[i * 4 + 3]) ^ Ke[0][i]) >>> 0;
+    }
+    for (var r = 1; r < rounds; r++) {
+      var a = new Array(bc);
+      for (i = 0; i < bc; i++) {
+        a[i] = (T[(t[i] >>> 24) & 255][0] ^ T[(t[(i + s1) % bc] >>> 16) & 255][1] ^
+          T[(t[(i + s2) % bc] >>> 8) & 255][2] ^ T[t[(i + s3) % bc] & 255][3] ^ Ke[r][i]) >>> 0;
+      }
+      t = a;
+    }
+    var out = new Uint8Array(32);
+    for (i = 0; i < bc; i++) {
+      var tt = Ke[rounds][i];
+      out[i * 4] = (SBOX[(t[i] >>> 24) & 255] ^ (tt >>> 24)) & 255;
+      out[i * 4 + 1] = (SBOX[(t[(i + s1) % bc] >>> 16) & 255] ^ (tt >>> 16)) & 255;
+      out[i * 4 + 2] = (SBOX[(t[(i + s2) % bc] >>> 8) & 255] ^ (tt >>> 8)) & 255;
+      out[i * 4 + 3] = (SBOX[t[(i + s3) % bc] & 255] ^ tt) & 255;
+    }
+    return out;
+  };
+
+  /* ---------- decompression ---------- */
+  async function inflate(data, format) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('浏览器不支持 DecompressionStream，请使用新版 Chrome / Edge');
+    }
+    var ds = new DecompressionStream(format || 'deflate');
+    var stream = new Blob([data]).stream().pipeThrough(ds);
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  /* 纯 JS raw DEFLATE：仅用于 ZIP 条目，规避部分浏览器 DecompressionStream 对 raw 流的兼容问题 */
+  var LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  var LEXT = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  var DBASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  var DEXT = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  function inflateRaw(data) {
+    var pos = 0;
+    function bits(n) {
+      var v = 0;
+      for (var i = 0; i < n; i++) {
+        var byte = data[pos >> 3];
+        if (byte === undefined) throw new Error('DEFLATE 数据截断');
+        v |= ((byte >> (pos & 7)) & 1) << i;
+        pos++;
+      }
+      return v;
+    }
+    function align() { pos = (pos + 7) & ~7; }
+    function huffman(lens) {
+      var max = 0, count = new Array(16).fill(0), i;
+      for (i = 0; i < lens.length; i++) { if (lens[i] > max) max = lens[i]; if (lens[i]) count[lens[i]]++; }
+      count[0] = 0;
+      var first = new Array(16).fill(0), code = 0;
+      for (var len = 1; len <= max; len++) { first[len] = code; code = (code + count[len]) << 1; }
+      var symbol = new Array(lens.length), used = new Array(16).fill(0), off = 0;
+      for (var len2 = 1; len2 <= max; len2++) { used[len2] = off; off += count[len2]; }
+      for (i = 0; i < lens.length; i++) if (lens[i]) symbol[used[lens[i]]++] = i;
+      return { count: count, first: first, symbol: symbol, max: max, used: used };
+    }
+    function decode(h) {
+      var code = 0, first = 0, index = 0;
+      for (var len = 1; len <= h.max; len++) {
+        code |= bits(1);
+        var cnt = h.count[len];
+        if (code - first < cnt) return h.symbol[index + code - first];
+        index += cnt; first += cnt; first <<= 1; code <<= 1;
+      }
+      throw new Error('无效 Huffman 编码');
+    }
+    var out = [];
+    while (true) {
+      var final = bits(1), type = bits(2), i, j;
+      if (type === 0) {
+        align();
+        var len = data[pos] | (data[pos + 1] << 8);
+        pos += 4;
+        for (j = 0; j < len; j++) out.push(data[pos++]);
+      } else if (type === 1 || type === 2) {
+        var lit, dst;
+        if (type === 1) {
+          var ll = new Array(288);
+          for (i = 0; i < 144; i++) ll[i] = 8;
+          for (; i < 256; i++) ll[i] = 9;
+          for (; i < 280; i++) ll[i] = 7;
+          for (; i < 288; i++) ll[i] = 8;
+          lit = huffman(ll);
+          dst = huffman(new Array(30).fill(5));
+        } else {
+          var hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+          var order = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+          var cl = new Array(19).fill(0);
+          for (i = 0; i < hclen; i++) cl[order[i]] = bits(3);
+          var ch = huffman(cl), all = [];
+          while (all.length < hlit + hdist) {
+            var sym = decode(ch), rep, prev;
+            if (sym < 16) all.push(sym);
+            else if (sym === 16) { rep = bits(2) + 3; prev = all[all.length - 1]; for (j = 0; j < rep; j++) all.push(prev); }
+            else if (sym === 17) { rep = bits(3) + 3; for (j = 0; j < rep; j++) all.push(0); }
+            else { rep = bits(7) + 11; for (j = 0; j < rep; j++) all.push(0); }
+          }
+          lit = huffman(all.slice(0, hlit));
+          dst = huffman(all.slice(hlit, hlit + hdist));
+        }
+        while (true) {
+          var s = decode(lit);
+          if (s === 256) break;
+          if (s < 256) out.push(s);
+          else {
+            var li = s - 257;
+            if (li < 0 || li >= LBASE.length) throw new Error('无效长度码');
+            var length = LBASE[li] + bits(LEXT[li]);
+            var di = decode(dst);
+            if (di < 0 || di >= DBASE.length) throw new Error('无效距离码');
+            var distance = DBASE[di] + bits(DEXT[di]);
+            if (distance > out.length) throw new Error('DEFLATE 距离越界');
+            for (j = 0; j < length; j++) out.push(out[out.length - distance]);
+          }
+        }
+      } else throw new Error('无效 DEFLATE 块类型');
+      if (final) break;
+    }
+    return new Uint8Array(out);
+  }
+  function b64decode(text) {
+    var bin = atob(text), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  var MASK_MODEL = new Uint8Array([
+    0xc5,0xbf,0xde,0xcc,0x8f,0xee,0x69,0xbb,0xff,0x7e,0xdb,0x9f,0x6b,0x37,0xc2,0xb1,
+    0x25,0xbb,0x1e,0x7f,0x96,0x77,0xc2,0xf5,0x83,0xfb,0xcd,0xff,0x52,0xba,0xfc,0x0e
+  ]);
+  var MASK_DATA = new Uint8Array([
+    0xf5,0xb4,0xcc,0xfc,0x6d,0xbb,0x60,0xac,0x0f,0x6e,0xd1,0x0e,0x5a,0x29,0xa1,0xb2,
+    0x12,0xbb,0x0c,0x8f,0x66,0x38,0xc2,0xf5,0x38,0xbf,0xab,0xff,0x02,0x59,0xcc,0x9e
+  ]);
+
+  async function decodeEnvelope(data, extra, mask) {
+    var start = 96 + extra;
+    if (data.length <= start) throw new Error('Truncated encoded GSP envelope');
+    var p = start;
+    function isB64(c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 47; }
+    while (p < data.length && isB64(data[p])) p++;
+    var eqs = 0;
+    while (p < data.length && data[p] === 61 && eqs < 2) { p++; eqs++; }
+    if (p === start) throw new Error('Encoded GSP envelope has no base64 payload');
+    var text = '';
+    for (var q = start; q < p; q++) text += String.fromCharCode(data[q]);
+    // 个别 GBQ7 结算文件在 base64 尾部夹带 1 个多余字符，截齐到 4 的倍数再解码
+    while (text.length % 4 === 1) { text = text.slice(0, -1); p--; }
+    while (text.length % 4) text += '=';
+    var ct = b64decode(text);
+    if (!ct.length || ct.length % 32) throw new Error('Encoded payload is not aligned to 32-byte blocks');
+    var key = new Uint8Array(32), prev = new Uint8Array(32);
+    for (var i = 0; i < 32; i++) {
+      key[i] = data[i] ^ (i % 2 === 0 ? mask[i] : 0);
+      prev[i] = data[64 + i] ^ (i % 3 === 0 ? mask[i] : 0);
+    }
+    var cipher = new Rijndael256(key), plain = new Uint8Array(ct.length);
+    for (var o = 0; o < ct.length; o += 32) {
+      var ks = cipher.encrypt(prev);
+      for (i = 0; i < 32; i++) plain[o + i] = ct[o + i] ^ ks[i];
+      prev = ct.subarray(o, o + 32);
+    }
+    var pad = plain[plain.length - 1];
+    if (pad < 1 || pad > 32) throw new Error('Invalid GSP envelope padding');
+    for (i = 1; i <= pad; i++) if (plain[plain.length - i] !== pad) throw new Error('Invalid GSP envelope padding');
+    var out = await inflate(plain.subarray(0, plain.length - pad));
+    return { data: out, used: p };
+  }
+  async function decodedPayload(payload) {
+    if (payload.length >= 2 && payload[0] === 0x78 && ((payload[0] * 256 + payload[1]) % 31 === 0)) {
+      return await inflate(payload);
+    }
+    return (await decodeEnvelope(payload, 0, MASK_DATA)).data;
+  }
+
+  /* ---------- schema TLV reader ---------- */
+  class SchemaError extends Error {}
+  function SchemaReader(data) {
+    this.d = data;
+    this.fieldCount = 0;
+  }
+  SchemaReader.prototype.u32 = function (pos, end) {
+    if (pos < 0 || end > this.d.length || pos + 4 > end) throw new SchemaError('Truncated schema integer');
+    return u32at(this.d, pos);
+  };
+  SchemaReader.prototype.string = function (pos, end) {
+    var n = this.u32(pos, end);
+    pos += 4;
+    if (n > 1000000 || pos + n * 2 > end) throw new SchemaError('Schema string out of bounds');
+    return { text: TD_UTF16.decode(this.d.subarray(pos, pos + n * 2)), pos: pos + n * 2 };
+  };
+  SchemaReader.prototype.chunks = function (pos, end) {
+    if (!(pos >= 0 && pos <= end && end <= this.d.length)) throw new SchemaError('Invalid schema bounds');
+    var items = [], tags = {};
+    while (pos < end) {
+      var tag = this.d[pos]; pos++;
+      if (tag === 255) return { items: items, pos: pos };
+      var size = this.u32(pos, end); pos += 4;
+      if (pos + size > end) throw new SchemaError('Schema TLV exceeds container');
+      if (tags[tag]) throw new SchemaError('Duplicate schema TLV tag ' + tag);
+      tags[tag] = 1;
+      items.push({ tag: tag, start: pos, end: pos + size });
+      pos += size;
+    }
+    throw new SchemaError('Schema container has no FF terminator');
+  };
+  SchemaReader.prototype.one = function (items, tag) {
+    var found = items.filter(function (x) { return x.tag === tag; });
+    if (found.length !== 1) throw new SchemaError('Expected one schema TLV ' + tag + ', found ' + found.length);
+    return found[0];
+  };
+  SchemaReader.prototype.describe = function (items) {
+    return items.map(function (x) { return { tag: x.tag, offset: x.start, length: x.end - x.start }; });
+  };
+  SchemaReader.prototype.object = function (pos, end, label, version) {
+    version = version === undefined ? 1 : version;
+    var labelBytes = TE.encode(label);
+    var prefix = new Uint8Array(labelBytes.length + 1);
+    prefix[0] = labelBytes.length;
+    prefix.set(labelBytes, 1);
+    for (var i = 0; i < prefix.length; i++) if (this.d[pos + i] !== prefix[i]) throw new SchemaError('Missing schema object ' + label);
+    pos += prefix.length;
+    var actual = this.u32(pos, end);
+    if (actual !== version) throw new SchemaError('Unsupported schema version for ' + label);
+    var r = this.chunks(pos + 4, end);
+    return { items: r.items, pos: r.pos };
+  };
+  SchemaReader.prototype.field = function (pos, end, depth) {
+    if (depth > 16 || pos >= end) throw new SchemaError('Schema field truncated');
+    var kind = this.d[pos];
+    if (kind > 7) throw new SchemaError('Unsupported field kind ' + kind);
+    var r = this.chunks(pos + 1, end);
+    pos = r.pos;
+    var base = this.one(r.items, 2), cursor = base.start, attrs = [];
+    for (var k = 0; k < 6; k++) { var s = this.string(cursor, base.end); attrs.push(s.text); cursor = s.pos; }
+    if (!attrs[0] || cursor + 5 > base.end) throw new SchemaError('Missing field name/type');
+    var field = {
+      name: attrs[0], caption: attrs[2], kind: kind,
+      data_type: this.u32(cursor + 1, base.end), type_flag: this.d[cursor],
+      base_attributes: attrs.slice(1), schema_offset: base.start, chunks: this.describe(r.items)
+    };
+    this.fieldCount++;
+    if (this.fieldCount > 100000) throw new SchemaError('Field budget exceeded');
+    if (kind === 7) {
+      if ((field.data_type & 255) !== 12) throw new SchemaError('Nested field type mismatch');
+      var nested = this.one(r.items, 11);
+      var t = this.tableObject(nested.start, nested.end, null, depth + 1);
+      if (t.pos !== nested.end) throw new SchemaError('Trailing bytes after nested schema');
+      field.nested_fields = t.table.fields;
+      field.nested_table = t.table;
+    }
+    return { field: field, pos: pos };
+  };
+  SchemaReader.prototype.tableObject = function (pos, end, kind, depth) {
+    depth = depth || 0;
+    if (depth > 16) throw new SchemaError('Schema nesting too deep');
+    var o = this.object(pos, end, '_TABLE_SCHEMA_');
+    var base = this.one(o.items, 2);
+    var ns = this.string(base.start, base.end);
+    var name = this.string(ns.pos, base.end);
+    if (!name.text) throw new SchemaError('Empty table name');
+    var outer = this.one(o.items, 4);
+    var coll = this.chunks(outer.start, outer.end);
+    if (coll.pos !== outer.end) throw new SchemaError('Trailing bytes in field collection');
+    var fl = this.one(coll.items, 1);
+    var count = this.u32(fl.start, fl.end);
+    if (count > 100000 - this.fieldCount) throw new SchemaError('Schema field count exceeded');
+    var cursor = fl.start + 4, fields = [], names = {};
+    for (var i = 0; i < count; i++) {
+      var got = this.field(cursor, fl.end, depth);
+      if (names[got.field.name]) throw new SchemaError('Duplicate field name');
+      names[got.field.name] = 1;
+      got.field.ordinal = i;
+      fields.push(got.field);
+      cursor = got.pos;
+    }
+    if (cursor !== fl.end) throw new SchemaError('Field count mismatch');
+    return { table: { name: name.text, namespace: ns.text, kind: kind, fields: fields, schema_offset: base.start, chunks: this.describe(o.items) }, pos: o.pos };
+  };
+  SchemaReader.prototype.database = function () {
+    var o = this.object(0, this.d.length, '_DB_SCHEMA_');
+    if (o.pos !== this.d.length) throw new SchemaError('Trailing bytes after DB schema');
+    var tl = this.one(o.items, 1);
+    var count = this.u32(tl.start, tl.end);
+    if (count > 10000) throw new SchemaError('Table count exceeded');
+    var cursor = tl.start + 4, tables = [], names = {};
+    for (var i = 0; i < count; i++) {
+      if (cursor >= tl.end) throw new SchemaError('Truncated table kind');
+      var got = this.tableObject(cursor + 1, tl.end, this.d[cursor]);
+      var identity = got.table.namespace + ':' + got.table.name;
+      if (names[identity]) throw new SchemaError('Duplicate table identity');
+      names[identity] = 1;
+      got.table.ordinal = i;
+      tables.push(got.table);
+      cursor = got.pos;
+    }
+    if (cursor !== tl.end) throw new SchemaError('Table count does not consume extent');
+    return tables;
+  };
+  SchemaReader.prototype.modelInfo = function () {
+    var o = this.object(0, this.d.length, '_Model_SCHEMA_', 2);
+    if (o.pos !== this.d.length) throw new SchemaError('Trailing bytes after model info');
+    var dl = this.one(o.items, 1);
+    var count = this.u32(dl.start, dl.end);
+    if (count > 1000) throw new SchemaError('Database count exceeded');
+    var cursor = dl.start + 4, databases = [], dbNames = {}, allOffsets = {};
+    for (var d = 0; d < count; d++) {
+      var r = this.chunks(cursor, dl.end);
+      var base = this.one(r.items, 2);
+      var nm = this.string(base.start, base.end);
+      if (!nm.text || dbNames[nm.text] || base.end - nm.pos !== 16) throw new SchemaError('Invalid model database');
+      dbNames[nm.text] = 1;
+      var meta = [];
+      for (var m = 0; m < 4; m++) meta.push(u32at(this.d, nm.pos + m * 4));
+      var tl = this.one(r.items, 1);
+      var size = this.u32(tl.start, tl.end);
+      var off = tl.start + 4, tables = [], ords = {}, names2 = {};
+      for (var t = 0; t < size; t++) {
+        var fs = this.chunks(off, tl.end);
+        var oc = this.one(fs.items, 3);
+        if (oc.end - oc.start !== 4) throw new SchemaError('Invalid table ordinal extent');
+        var ordinal = u32at(this.d, oc.start);
+        var bs = this.one(fs.items, 2);
+        var qual = this.string(bs.start, bs.end);
+        if (bs.end - qual.pos !== 24 || !qual.text) throw new SchemaError('Invalid table metadata');
+        var ints = [];
+        for (m = 0; m < 6; m++) ints.push(u32at(this.d, qual.pos + m * 4));
+        var parts = qual.text.split(':');
+        var ns = parts.length > 1 ? parts.shift() : '';
+        var shortName = parts.join(':');
+        if (ords[ordinal] || names2[qual.text] || allOffsets[ints[3]]) throw new SchemaError('Duplicate model table');
+        ords[ordinal] = names2[qual.text] = allOffsets[ints[3]] = 1;
+        tables.push({ ordinal: ordinal, qualified_name: qual.text, namespace: ns, name: shortName,
+          raw_metadata: meta, record_count: ints[2], data_virtual_offset: ints[3] });
+        off = fs.pos;
+      }
+      if (off !== tl.end || Object.keys(ords).length !== size) throw new SchemaError('Model table count mismatch');
+      databases.push({ name: nm.text, ordinal: d, raw_metadata: meta, tables: tables });
+      cursor = r.pos;
+    }
+    if (cursor !== dl.end) throw new SchemaError('Model database count mismatch');
+    return databases;
+  };
+  function utf16Units(s) { return s.length; }
+
+  /* ---------- GSP record reader ---------- */
+  var DATA_SIG = new Uint8Array([6,95,68,65,84,65,95,2,0,0,0,2,3,0,0,0,1,0,1,4,8,0,0,0]);
+  var STREAM_PREFIX = new Uint8Array([0xff,0xff,0xff,0xff,0x0c,0x05,0x02,0x00,0xa8,0x03,0x00,0x00]);
+  var STREAM_NAME = new Uint8Array(26);
+  for (var si = 0; si < 13; si++) { STREAM_NAME[si * 2] = '_DATA_STREAM_'.charCodeAt(si); STREAM_NAME[si * 2 + 1] = 0; }
+  function hex(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, '0');
+    return s;
+  }
+  function RecordReader(data) {
+    this.d = data; this.pos = 0;
+  }
+  RecordReader.prototype.read = function (n) {
+    if (n < 0 || this.pos + n > this.d.length) throw new Error('Value exceeds DATA stream extent');
+    var v = this.d.subarray(this.pos, this.pos + n);
+    this.pos += n;
+    return v;
+  };
+  RecordReader.prototype.string = function () {
+    var n = u32at(this.d, this.pos); this.pos += 4;
+    if (n > 1000000) throw new Error('String budget exceeded');
+    return TD_UTF16.decode(this.read(n * 2));
+  };
+  RecordReader.prototype.rows = function (fields, depth, expected) {
+    depth = depth || 0;
+    if (depth > 16) throw new Error('Nested depth exceeded');
+    if (!eq(this.read(12), 0, STREAM_PREFIX)) throw new Error('Unsupported DATA stream signature');
+    var count = u32at(this.d, this.pos); this.pos += 4;
+    if (u32at(this.d, this.pos) !== 13) throw new Error('Unsupported DATA stream version');
+    this.pos += 4;
+    if (!eq(this.read(26), 0, STREAM_NAME)) throw new Error('Unsupported DATA stream name');
+    if (this.read(1)[0] !== 1) throw new Error('Unsupported DATA stream flags');
+    if (expected !== undefined && count !== expected) throw new Error('DATA row count differs from model');
+    var result = [];
+    for (var i = 0; i < count; i++) {
+      var row = {};
+      for (var f = 0; f < fields.length; f++) {
+        try { row[fields[f].name] = this.value(fields[f], depth); }
+        catch (e) { throw new Error('Row ' + i + ' field ' + fields[f].name + ' byte ' + this.pos + ': ' + e.message); }
+      }
+      result.push(row);
+    }
+    return result;
+  };
+  RecordReader.prototype.value = function (field, depth) {
+    var marker = this.read(1)[0];
+    var value;
+    if (marker === 9 || (marker === 1 && field.kind === 4)) {
+      value = null;
+    } else {
+      if (marker !== 0 && marker !== 3 && marker !== 8) throw new Error('Unsupported value marker ' + marker);
+      var dtype = field.data_type & 255;
+      if (dtype === 0 || dtype === 10) {
+        value = this.string();
+      } else if (dtype === 1) {
+        value = this.read(1)[0] === 1;
+      } else if (dtype === 2) {
+        value = (this.d[this.pos] | (this.d[this.pos + 1] << 8) | (this.d[this.pos + 2] << 16) | (this.d[this.pos + 3] << 24));
+        this.pos += 4;
+      } else if (dtype === 4) {
+        value = this.read(1)[0];
+      } else if (dtype === 7 || dtype === 8 || dtype === 9) {
+        var raw = this.read(8);
+        var view = new DataView(raw.buffer, raw.byteOffset, 8);
+        var num = view.getFloat64(0, true);
+        if (!isFinite(num)) {
+          value = { non_finite: isNaN(num) ? 'NaN' : (num > 0 ? 'Infinity' : '-Infinity'), ieee754_le_hex: hex(raw) };
+        } else value = num;
+      } else if (dtype === 11) {
+        var size = u32at(this.d, this.pos); this.pos += 4;
+        if (size > 32000000) throw new Error('Blob budget exceeded');
+        value = { blob: hex(this.read(size)) };
+      } else if (dtype === 12) {
+        if (!field.nested_fields) throw new Error('Nested table has no schema');
+        value = { rows: this.rows(field.nested_fields, depth + 1) };
+      } else throw new Error('Unsupported field data type ' + dtype);
+    }
+    if (field.kind === 4) return { value: value, expression: this.string() };
+    return value;
+  };
+
+  // GSP 模型版本差异：信封额外偏移随版本递增（v16→12、v19→15、v21→17，即 version-4）
+  // 已知版本先按表命中，未命中再按公式与逐个探测，兼容不同 GBQ6/GBQ7 小版本
+  var GSP_ENVELOPE_EXTRA = { 16: 12, 17: 13, 18: 14, 19: 15, 20: 16, 21: 17 };
+  async function parseGSP(data) {
+    var result = { tables: [], errors: [], coverage: {} };
+    if (!eq(data, 0, TE.encode('\rGSPModel File'))) throw new Error('Unsupported GSP file signature');
+    var version = u32at(data, 14);
+    if (!(version >= 10 && version <= 40)) throw new Error('Unrecognized GSP model version ' + version);
+    if (data.length < 148 || u32at(data, 18) !== data.length) throw new Error('GSP declared length mismatch');
+    var extras = [], pref = GSP_ENVELOPE_EXTRA[version];
+    if (pref !== undefined) extras.push(pref);
+    if (version - 4 >= 0 && extras.indexOf(version - 4) < 0) extras.push(version - 4);
+    for (var px = 0; px <= 64; px++) if (extras.indexOf(px) < 0) extras.push(px);
+    var modelInfo = null, databases = null, envErr = null;
+    for (var xi = 0; xi < extras.length && !modelInfo; xi++) {
+      try {
+        var cand = await decodeEnvelope(data.subarray(34), extras[xi], MASK_MODEL);
+        var dbs = new SchemaReader(cand.data).modelInfo();
+        if (dbs && dbs.length) { modelInfo = cand; databases = dbs; }
+      } catch (e) { envErr = e; }
+    }
+    if (!modelInfo) throw new Error('GSP 模型头解码失败（版本 ' + version + '）：' + (envErr && envErr.message ? envErr.message : '未知原因'));
+    var base = 34 + modelInfo.used;
+    var expected = databases.reduce(function (a, d) { return a + d.tables.length; }, 0);
+    var schemas = {}, ranges = [];
+    for (var i = 0; i < databases.length; i++) {
+      var db = databases[i], meta = db.raw_metadata;
+      var start = base + meta[2], end = base + meta[1];
+      if (!(start >= 0 && start + 8 < end && end <= data.length)) throw new Error('Database schema extent invalid');
+      for (var k = 0; k < ranges.length; k++) if (start < ranges[k][1] && ranges[k][0] < end) throw new Error('Schema extents overlap');
+      ranges.push([start, end]);
+      var decoded = await decodedPayload(data.subarray(start + 8, end));
+      var tables = new SchemaReader(decoded).database();
+      if (tables.length !== db.tables.length) throw new Error('Schema/model table count mismatch');
+      schemas[db.name] = tables;
+    }
+    // physical DATA blocks
+    var blocks = [], cursor = 0;
+    while (true) {
+      var found = findBytes(data, DATA_SIG, cursor);
+      if (found < 0) break;
+      var off = found + 1;
+      if (off + 44 > data.length) throw new Error('Truncated DATA header');
+      var size = u32at(data, off + 32), endb = off + 36 + size;
+      if (size < 8 || endb >= data.length || data[endb] !== 255) throw new Error('DATA block extent invalid');
+      blocks.push({ ordinal: blocks.length, offset: off, payload_start: off + 44, end: endb });
+      cursor = endb + 1;
+    }
+    var byOffset = {};
+    blocks.forEach(function (b) { byOffset[b.offset] = b; });
+    if (Object.keys(byOffset).length !== blocks.length || blocks.length !== expected) {
+      throw new Error('DATA block inventory differs from model table count');
+    }
+    var plans = [], selected = {};
+    for (i = 0; i < databases.length; i++) {
+      db = databases[i];
+      for (var t = 0; t < db.tables.length; t++) {
+        var info = db.tables[t], schema = schemas[db.name][info.ordinal];
+        if (schema.name !== info.name || schema.namespace !== info.namespace) throw new Error('Schema identity mismatch');
+        var nameUnits = utf16Units(info.qualified_name);
+        var target = info.data_virtual_offset + base + 1 - nameUnits;
+        var block = byOffset[target];
+        if (!block || selected[target]) throw new Error('Model DATA location invalid');
+        selected[target] = 1;
+        plans.push({ db: db.name, info: info, schema: schema, block: block });
+      }
+    }
+    result.coverage = { status: 'complete', model_version: version, expected_tables: expected,
+      parsed_tables: 0, failed_tables: 0 };
+    for (i = 0; i < plans.length; i++) {
+      var p = plans[i];
+      try {
+        var payload = await decodedPayload(data.subarray(p.block.payload_start, p.block.end));
+        var rr = new RecordReader(payload);
+        var rows = rr.rows(p.schema.fields, 0, p.info.record_count);
+        if (rr.pos !== payload.length) throw new Error('Table records leave trailing bytes');
+        result.tables.push({ database: p.db, namespace: p.schema.namespace, name: p.schema.name,
+          source_block: p.block.ordinal, source_offset: p.block.offset, schema: p.schema.fields, rows: rows });
+      } catch (e) {
+        result.errors.push({ stage: 'records', table: p.info.qualified_name,
+          source_block: p.block.ordinal, source_offset: p.block.offset, error: e.message });
+      }
+    }
+    result.coverage.parsed_tables = result.tables.length;
+    result.coverage.failed_tables = result.errors.length;
+    result.coverage.status = result.errors.length ? 'partial' : 'complete';
+    return result;
+  }
+
+  /* ---------- ZIP reader (native deflate via DecompressionStream) ---------- */
+  async function readZipEntries(buffer) {
+    var d = new Uint8Array(buffer), eocd = -1;
+    for (var i = d.length - 22; i >= Math.max(0, d.length - 66000); i--) {
+      if (u32at(d, i) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('不是有效的 ZIP/GBQ 容器（未找到目录尾）');
+    var count = d[eocd + 10] | (d[eocd + 11] << 8);
+    var cdOff = u32at(d, eocd + 16);
+    var entries = [], p = cdOff;
+    for (var n = 0; n < count; n++) {
+      if (u32at(d, p) !== 0x02014b50) throw new Error('ZIP central directory damaged');
+      var method = d[p + 10] | (d[p + 11] << 8);
+      var csize = u32at(d, p + 20), usize = u32at(d, p + 24);
+      var nameLen = d[p + 28] | (d[p + 29] << 8);
+      var extraLen = d[p + 30] | (d[p + 31] << 8);
+      var commentLen = d[p + 32] | (d[p + 33] << 8);
+      var local = u32at(d, p + 42);
+      var name = TD_UTF8.decode(d.subarray(p + 46, p + 46 + nameLen));
+      entries.push({ name: name, method: method, csize: csize, usize: usize, local: local });
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return { data: d, entries: entries };
+  }
+  async function unzip(zip, entry) {
+    var d = zip.data, p = entry.local;
+    if (u32at(d, p) !== 0x04034b50) throw new Error('ZIP local header damaged: ' + entry.name);
+    var nameLen = d[p + 26] | (d[p + 27] << 8), extraLen = d[p + 28] | (d[p + 29] << 8);
+    var start = p + 30 + nameLen + extraLen;
+    var raw = d.subarray(start, start + entry.csize);
+    if (entry.method === 0) return u8(raw);
+    if (entry.method === 8) return inflateRaw(raw);
+    throw new Error('Unsupported ZIP compression method ' + entry.method);
+  }
+
+  /* ---------- business normalization ---------- */
+  function number(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'object') return v;
+    return String(v);
+  }
+  function active(row) { return !(row.IsRealDel || row.IsPreDeleted); }
+  function validIdentity(row) { return !!(String(row.Code || '').trim() && String(row.Description || '').trim()); }
+  function isUnitPriceMeasure(row) {
+    return active(row) && validIdentity(row) && row.IsQuantifiableBill === true &&
+      row.EstiStyle === 2 && (row.MeasureItemEstiType === 0 || row.MeasureItemEstiType === 1);
+  }
+  function indexTables(parsed) {
+    var idx = {};
+    parsed.tables.forEach(function (t) { idx[t.database + '|' + t.namespace + '|' + t.name] = t; });
+    return idx;
+  }
+  function prov(member, table, i, id) {
+    return { member: member, database: table.database, namespace: table.namespace, table: table.name,
+      row_index: i, record_id: id, source_block: table.source_block, source_offset: table.source_offset };
+  }
+  function normalizeUnit(parsed, member, saved, metadata) {
+    var idx = indexTables(parsed);
+    function table(name, ns) {
+      return idx['BusinessDB|' + (ns || '') + '|' + name] || { database: 'BusinessDB', namespace: ns || '', name: name, rows: [] };
+    }
+    var info = {};
+    table('ProjectInfo').rows.forEach(function (r) { if (r.Code) info[r.Code] = r.Content; });
+    var name = info.ProjName;
+    if (!name) throw new Error(member + ' 缺少原生 ProjName');
+    var bills = [], measures = [], quotas = [], excludedQ = [], usages = [], resources = [], fees = [], excludedB = [];
+    var otherTitles = [], otherItems = [], resCats = [];
+    // 原生分部分项层级：BQItemTitle（整个项目 → 一级/二级/三级/四级分部）
+    var sections = [], st = table('BQItemTitle', 'FBFX');
+    st.rows.forEach(function (row, pos) {
+      sections.push({ id: row.BQItemTitleID, pid: row.PID, type: row.TitleType,
+        name: row.Description, code: row.Code, path: row.Path,
+        order: number(row.Order), amount: number(row.Amount),
+        source: prov(member, st, pos, row.BQItemTitleID) });
+    });
+    sections.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    // 定额模式（无清单）：层级在 NormItemTitle，定额行直接挂在分部下
+    var normSections = [], nst = table('NormItemTitle', 'FBFX');
+    nst.rows.forEach(function (row, pos) {
+      normSections.push({ id: row.NormItemTitleID, pid: row.PID, type: row.TitleType,
+        name: row.Description, code: row.Code, path: row.Path,
+        order: number(row.Order), amount: number(row.Amount),
+        source: prov(member, nst, pos, row.NormItemTitleID) });
+    });
+    normSections.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    var quotaMode = !sections.length && normSections.length > 0;
+    var parentMaps = {};
+    [['FBFX', 'BQItem', 'BQItemID'], ['CSXM', 'MeasureItem', 'MeasureItemID']].forEach(function (cfg) {
+      var nt = table(cfg[1], cfg[0]);
+      parentMaps[cfg[0]] = {};
+      nt.rows.forEach(function (r) { parentMaps[cfg[0]][r[cfg[2]]] = r; });
+      nt.rows.forEach(function (row, pos) {
+        var ex = row.QuantityExpr;
+        var item = { unit_name: name, namespace: cfg[0], id: row[cfg[2]], section_id: row.BQItemTitleID,
+          code: row.Code, name: row.Description,
+          description: row.Spec, unit: row.Unit, qty: number(row.Quantity), price: number(row.Rate),
+          quantity_expression: ex && typeof ex === 'object' && 'expression' in ex ? { value: ex.value, expression: ex.expression } : ex,
+          amount: number(row.Amount), order: row.Order, is_deleted: !active(row),
+          source: prov(member, nt, pos, row[cfg[2]]) };
+        if (cfg[0] === 'CSXM') {
+          item.is_quantifiable_bill = row.IsQuantifiableBill;
+          item.esti_style = row.EstiStyle;
+          item.measure_item_esti_type = row.MeasureItemEstiType;
+          item.included_in_unit_price_bills = isUnitPriceMeasure(row);
+          measures.push(item);
+        }
+        if ((cfg[0] === 'FBFX' && active(row) && validIdentity(row)) ||
+            (cfg[0] === 'CSXM' && isUnitPriceMeasure(row))) bills.push(item);
+        else if (cfg[0] === 'FBFX') excludedB.push(item);
+      });
+    });
+    var rt = table('Resource'), resourceMap = {};
+    rt.rows.forEach(function (r) { resourceMap[r.ResID] = r; });
+    rt.rows.forEach(function (row, pos) {
+      resources.push({ unit_name: name, id: row.ResID, code: row.Code, name: row.Description, spec: row.Spec,
+        unit: row.Unit, qty: number(row.Quantity), market_rate: number(row.MarketRate), budget_rate: number(row.BudgetRate),
+        market_amount: number(row.MarketAmount), budget_amount: number(row.BudgetAmount), cost_type: row.CostTypeID,
+        price_source: row.PriceSource, supply_type: row.SupplyTypeID, swc_id: row.SWCID,
+        is_referred: row.IsRefered, is_deleted: !active(row),
+        source: prov(member, rt, pos, row.ResID) });
+    });
+    [['FBFX', 'BQItemID'], ['CSXM', 'MeasureItemID']].forEach(function (cfg) {
+      var nt = table('NormItem', cfg[0]), normMap = {};
+      nt.rows.forEach(function (r) { normMap[r.NormItemID] = r; });
+      nt.rows.forEach(function (row, pos) {
+        var parent = parentMaps[cfg[0]][row[cfg[1]]];
+        var ex = row.QuantityExpr;
+        var item = { unit_name: name, namespace: cfg[0], id: row.NormItemID, parent_id: row[cfg[1]],
+          bill_code: parent ? parent.Code : null, bill_name: parent ? parent.Description : null,
+          title_id: row.NormItemTitleID === undefined ? null : row.NormItemTitleID,
+          code: row.Code, name: row.Description, unit: row.Unit, qty: number(row.Quantity),
+          price: number(row.Rate), quantity_expression: ex && typeof ex === 'object' && 'expression' in ex ? { value: ex.value, expression: ex.expression } : ex,
+          amount: number(row.Amount), conversion_info: row.ConvInfo, order: row.Order,
+          is_deleted: !active(row), parent_deleted: parent ? !active(parent) : null,
+          source: prov(member, nt, pos, row.NormItemID) };
+        if (quotaMode && cfg[0] === 'FBFX' && !parent) item.section_id = item.title_id;
+        var hasParent = parent && active(parent) && validIdentity(parent);
+        if (active(row) && validIdentity(row) && (hasParent || (quotaMode && cfg[0] === 'FBFX' && !row[cfg[1]]))) quotas.push(item);
+        else {
+          var reasons = [];
+          if (!active(row)) reasons.push('deleted-row');
+          if (!validIdentity(row)) reasons.push('empty-row-identity');
+          if (!parent) reasons.push('parent-missing');
+          if (parent && !active(parent)) reasons.push('parent-deleted');
+          if (parent && !validIdentity(parent)) reasons.push('empty-parent-identity');
+          item.exclusion_reasons = reasons;
+          excludedQ.push(item);
+        }
+      });
+      var ut = table('LMMDetail', cfg[0]);
+      ut.rows.forEach(function (row, pos) {
+        var resource = resourceMap[row.ResID], norm = normMap[row.NormItemID];
+        usages.push({ unit_name: name, namespace: cfg[0], id: row.LMMDetailID, norm_id: row.NormItemID,
+          resource_id: row.ResID, norm_code: norm ? norm.Code : null, resource_code: resource ? resource.Code : null,
+          resource_name: resource ? resource.Description : null, resource_unit: resource ? resource.Unit : null,
+          usage: number(row.Usage), qty: number(row.Quantity), is_deleted: !active(row),
+          norm_found: !!norm, resource_found: !!resource, source: prov(member, ut, pos, row.LMMDetailID) });
+      });
+    });
+    var ft = table('Summary');
+    ft.rows.forEach(function (row, pos) {
+      var b = row.BaseAmount;
+      fees.push({ unit_name: name, id: row.SummaryID, pid: row.PID, code: row.CostCode, name: row.Description,
+        amount: number(row.Amount), base_amount: b && typeof b === 'object' && 'expression' in b ? { value: b.value, expression: b.expression } : b,
+        base_remark: row.ShowBaseAmountRemark || row.BaseAmountRemark || '',
+        cost_ratio: number(row.CostRatio), sequence: row.SequenceNo,
+        in_compete: !!row.InCompeteFlag, remark: row.Remark || '', output: !!row.Output,
+        is_deleted: !active(row),
+        source: prov(member, ft, pos, row.SummaryID) });
+    });
+    // 其他项目：OtherItemTitle（分组）+ OtherItem（明细），原生 PID/SequenceNo/NotSumToAmount
+    var oit = table('OtherItemTitle'), oi = table('OtherItem');
+    oit.rows.forEach(function (row, pos) {
+      otherTitles.push({ id: row.OtherItemTitleID, pid: row.PID, name: row.Description,
+        amount: number(row.Amount), remark: row.Remark || '', sequence: row.SequenceNo, order: number(row.Order) });
+    });
+    oi.rows.forEach(function (row, pos) {
+      var b = row.BaseAmount;
+      otherItems.push({ unit_name: name, id: row.OtherItemID, title_id: row.OtherItemTitleID,
+        item_type: row.OtherItemTypeID, sequence: row.SequenceNo, name: row.Description,
+        base_amount: b && typeof b === 'object' && 'expression' in b ? { value: b.value, expression: b.expression } : b,
+        cost_ratio: number(row.CostRatio), amount: number(row.Amount),
+        in_compete: !!row.InCompeteFlag, not_sum: !!row.NotSumToAmount, remark: row.Remark || '',
+        is_deleted: !active(row), source: prov(member, oi, pos, row.OtherItemID) });
+    });
+    // 资源分类树：ResClassify（人工表/材料表/机械表/设备表/主材表等）
+    var rct = table('ResClassify');
+    rct.rows.forEach(function (row, pos) {
+      var cts = [], mrs = [], ss = [];
+      ['CostTypeSelection', 'MixResTypeSelection', 'SupplyTypeSelection'].forEach(function (k) {
+        var rows = row[k] && row[k].rows ? row[k].rows : [];
+        rows.forEach(function (s) {
+          var target = k === 'CostTypeSelection' ? cts : k === 'MixResTypeSelection' ? mrs : ss;
+          if (s.Selected) target.push(k === 'SupplyTypeSelection' ? s.SupplyTypeID : k === 'MixResTypeSelection' ? s.MixResTypeID : s.CostTypeID);
+        });
+      });
+      resCats.push({ id: row.ResClassifyID, template: row.TemplateID, name: row.Description,
+        cost_types: cts, mix_types: mrs, supply_types: ss, calc_scope: number(row.CalcScope),
+        is_protected: !!row.IsProtected });
+    });
+    // 费用汇总行名随模板/地区版本变化：工程造价 / 工程造价合计 / 含税工程造价合计 / 不含税工程造价合计
+    var AMOUNT_KEYS = ['工程造价', '工程造价合计', '含税工程造价合计', '含税工程造价',
+      '不含税工程造价合计', '不含税工程造价'];
+    var amount, amountSource, basis, hitKey = '';
+    for (var ak = 0; ak < AMOUNT_KEYS.length && !hitKey; ak++) {
+      var rows4 = fees.filter(function (f) { return f.name === AMOUNT_KEYS[ak] && !f.is_deleted; });
+      if (rows4.length === 1 && rows4[0].amount !== null && rows4[0].amount !== undefined) {
+        amount = rows4[0].amount; amountSource = rows4[0].source; basis = 'Summary:' + AMOUNT_KEYS[ak]; hitKey = AMOUNT_KEYS[ak];
+      }
+    }
+    // 兜底一：名称模糊匹配（如「含税工程造价合计(元)」），排除「其中：」子项，取序号最靠后的合计行
+    if (!hitKey) {
+      var fuzzy = fees.filter(function (f) {
+        return !f.is_deleted && typeof f.name === 'string' && f.amount !== null && f.amount !== undefined &&
+          /工程造价(合计)?$/.test(f.name.replace(/\s|\(.*?\)|（.*?）/g, '')) && f.name.indexOf('其中') < 0;
+      });
+      if (fuzzy.length) {
+        var pick = fuzzy[fuzzy.length - 1];
+        amount = pick.amount; amountSource = pick.source; basis = 'Summary:' + pick.name; hitKey = pick.name;
+      }
+    }
+    // 兜底二：BidNode 保存值；兜底三：Overview.ini 的 ProjectAmount
+    if (!hitKey) {
+      if (saved && saved.amount !== null && saved.amount !== undefined) {
+        amount = saved.amount; amountSource = saved.source; basis = 'BidNode:saved-unit-amount';
+      } else if (metadata && metadata.ProjectAmount !== null && metadata.ProjectAmount !== undefined && isFinite(Number(metadata.ProjectAmount))) {
+        amount = Number(metadata.ProjectAmount); amountSource = 'Overview.ini:ProjectAmount';
+        basis = 'Overview:ProjectAmount';
+      } else throw new Error(name + ' 无法确定保存金额');
+    }
+    return { name: name, source_member: member, amount: amount, amount_source: amountSource, amount_basis: basis,
+      mode: quotaMode ? 'quota' : 'bill',
+      sections: sections, norm_sections: normSections,
+      bill_items: bills, measure_items: measures, quota_items: quotas, excluded_quota_items: excludedQ,
+      excluded_bill_items: excludedB, resources: resources, resource_usage: usages, fees: fees,
+      other_titles: otherTitles, other_items: otherItems, resource_categories: resCats,
+      parser_errors: parsed.errors, counts: { bill_items: bills.length, measure_items_all: measures.length,
+        quota_items_active: quotas.length, quota_items_excluded: excludedQ.length,
+        resources: resources.length, resource_usage: usages.length, other_items: otherItems.length } };
+  }
+  function cents(v) {
+    var n = Number(v);
+    return isFinite(n) ? Math.round(n * 100) : null;
+  }
+  function normalizeProject(members, metadata) {
+    var bidMember = 'GSPFiles/Bid.GSP';
+    var bidParsed = members[bidMember] || null, nodes = [], bidResources = [];
+    // 单位工程另存为单独文件时，容器内可能没有 Bid.GSP，只有 GSPFiles/GBQ.GSP
+    if (bidParsed) bidParsed.tables.forEach(function (t, ti) {
+      if (t.name === 'BidNode') t.rows.forEach(function (row, pos) {
+        nodes.push({ id: row.BidNodeID, pid: row.PID, type: row.NodeType, name: row.NodeName,
+          code: row.NodeCode, amount: number(row.Amount), source: prov(bidMember, t, pos, row.BidNodeID) });
+      });
+      if (t.database === 'BusinessDB' && t.namespace === '' && t.name === 'Resource') t.rows.forEach(function (row, pos) {
+        bidResources.push({ context: 'bid', id: row.ResID, code: row.Code, name: row.Description, spec: row.Spec,
+          unit: row.Unit, qty: number(row.Quantity), market_rate: number(row.MarketRate), budget_rate: number(row.BudgetRate),
+          market_amount: number(row.MarketAmount), is_referred: row.IsRefered, is_deleted: !active(row),
+          source: prov(bidMember, t, pos, row.ResID) });
+      });
+    });
+    var roots = nodes.filter(function (n) { return n.pid === null && n.type === 0; });
+    if (bidParsed && (roots.length !== 1 || roots[0].amount === null)) throw new Error('BidNode 中未找到唯一项目根节点');
+    var savedById = {};
+    nodes.forEach(function (n) { if (n.type === 2) savedById[n.id] = { amount: n.amount, source: n.source }; });
+    var units = [], re = /^GSPFiles\/GBQ(_([0-9]+))?\.GSP$/i;
+    Object.keys(members).forEach(function (member) {
+      var m = re.exec(member);
+      if (m) {
+        var fid = m[2] ? parseInt(m[2], 10) : 0;
+        var unit = normalizeUnit(members[member], member, savedById[fid], metadata);
+        unit.file_id = fid;
+        units.push(unit);
+      }
+    });
+    var order = {};
+    nodes.forEach(function (n, i) { order[n.id] = i; });
+    units.sort(function (a, b) { return (order[a.file_id] === undefined ? 1e9 : order[a.file_id]) - (order[b.file_id] === undefined ? 1e9 : order[b.file_id]); });
+    if (!units.length) throw new Error('没有可读取的单位工程');
+    ['bill_items', 'measure_items', 'quota_items'].forEach(function (g) {
+      units.forEach(function (u) {
+        u[g].sort(function (a, b) {
+          var ao = a.order === null || a.order === undefined, bo = b.order === null || b.order === undefined;
+          if (ao !== bo) return ao ? 1 : -1;
+          if ((a.order || 0) !== (b.order || 0)) return (a.order || 0) - (b.order || 0);
+          return (a.id || 0) - (b.id || 0);
+        });
+      });
+    });
+    var sum = 0, ok = true;
+    units.forEach(function (u) { var c = cents(u.amount); if (c === null) ok = false; else sum += c; });
+    // 无 Bid.GSP 时，工程名/金额取 Overview.ini 的原生 ProjectAmount
+    var projName = (roots.length && roots[0].name) || (metadata && metadata.Description) || (units[0] && units[0].name) || '工程';
+    var projAmount = roots.length ? roots[0].amount
+      : (metadata && metadata.ProjectAmount !== undefined && metadata.ProjectAmount !== '' ? number(metadata.ProjectAmount) : (ok ? sum / 100 : null));
+    if (!nodes.length) {
+      var pid0 = '__proj';
+      nodes.push({ id: pid0, pid: null, type: 0, name: projName, code: '', amount: projAmount });
+      units.forEach(function (u, k) {
+        nodes.push({ id: u.file_id === undefined ? 'u' + k : u.file_id, pid: pid0, type: 2, name: u.name, code: '', amount: u.amount });
+      });
+    }
+    var pc = cents(projAmount);
+    var check = { status: ok && pc !== null ? 'available' : 'unavailable-source-amount',
+      saved_project_amount: projAmount, unit_amount_sum: ok ? (sum / 100).toFixed(2) : null,
+      delta: ok && pc !== null ? ((sum - pc) / 100).toFixed(2) : null };
+    var oc = cents(metadata && metadata.ProjectAmount);
+    return {
+      project: { name: projName, amount: projAmount, hierarchy: nodes },
+      units: units, bid_resources: bidResources,
+      counts: { units: units.length,
+        bill_items: units.reduce(function (a, u) { return a + u.bill_items.length; }, 0),
+        quota_items: units.reduce(function (a, u) { return a + u.quota_items.length; }, 0),
+        unit_resources: units.reduce(function (a, u) { return a + u.resources.length; }, 0),
+        resource_usage: units.reduce(function (a, u) { return a + u.resource_usage.length; }, 0),
+        bid_resources: bidResources.length },
+      checks: { project_vs_unit_amounts: check,
+        overview_vs_project_amount: { overview_amount: metadata && metadata.ProjectAmount, project_amount: projAmount,
+          delta: oc !== null && pc !== null ? ((oc - pc) / 100).toFixed(2) : null } },
+      metadata: metadata || {}, reader_version: 'browser-1.0'
+    };
+  }
+  function parseIni(text) {
+    var out = {}, section = '';
+    text.split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line || line[0] === ';' || line[0] === '#') return;
+      var m = /^\[(.+)\]$/.exec(line);
+      if (m) { section = m[1]; return; }
+      var kv = /^([^=]+)=(.*)$/.exec(line);
+      if (kv && section === 'General') out[kv[1].trim().replace(/^\ufeff/, '')] = kv[2].trim();
+    });
+    return out;
+  }
+
+  async function readGBQ(file, onProgress) {
+    var progress = onProgress || function () {};
+    if (file.size > 512 * 1024 * 1024) throw new Error('文件超过 512MB 上限');
+    progress('读取容器…', 0);
+    var stage = '读取文件';
+    try {
+    var buf = await file.arrayBuffer();
+    stage = '解析 ZIP 目录';
+    var zip = await readZipEntries(buf);
+    var lookup = {};
+    zip.entries.forEach(function (e) { if (e.name.charAt(e.name.length - 1) !== '/') lookup[e.name] = e; });
+    var overview = lookup['Overview.ini'];
+    if (!overview) throw new Error('容器内没有 Overview.ini，无法确认工程');
+    stage = '读取 Overview.ini';
+    var ovBytes = await unzip(zip, overview);
+    var text;
+    if (ovBytes[0] === 0xff && ovBytes[1] === 0xfe || ovBytes[0] === 0xfe && ovBytes[1] === 0xff) {
+      text = TD_UTF16.decode(ovBytes);
+    } else {
+      text = TD_UTF8.decode(ovBytes);
+      if (text.indexOf('\ufffd') >= 0) {
+        try { text = new TextDecoder('gb18030').decode(ovBytes); } catch (e) {}
+      }
+    }
+    stage = '解析工程元数据';
+    var metadata = parseIni(text);
+    var core = zip.entries.filter(function (e) {
+      return /^GSPFiles\/(Bid|GBQ(_[0-9]+)?)\.GSP$/i.test(e.name);
+    });
+    if (!core.length) throw new Error('容器内没有可识别的 Bid.GSP / GBQ_*.GSP');
+    var members = {}, errors = [];
+    for (var i = 0; i < core.length; i++) {
+      progress('解析 ' + core[i].name.replace('GSPFiles/', '') + '（' + (i + 1) + '/' + core.length + '）', (i + 1) / core.length * 90);
+      try {
+        var bytes = await unzip(zip, core[i]);
+        members[core[i].name] = await parseGSP(bytes);
+        (members[core[i].name].errors || []).forEach(function (e) {
+          errors.push({ member: core[i].name, error: e.error || String(e) });
+        });
+      } catch (e) {
+        errors.push({ member: core[i].name, error: e.message || String(e) });
+      }
+      await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    progress('整理工程数据…', 92);
+    stage = '整理业务数据';
+    var result = normalizeProject(members, metadata);
+    result.errors = errors;
+    result.partial = errors.length > 0;
+    result.source = { name: file.name, size: file.size, core_members: core.length };
+    progress('完成', 100);
+    return result;
+    } catch (e) {
+      throw new Error('[' + stage + '] ' + (e && e.message ? e.message : String(e)));
+    }
+  }
+
+  /* ---------- 新点（Epoint）容器识别 ----------
+     新点造价把工程数据放在 xm.info 与若干 *.gc 中，这两类数据段是新点自有 AES 加密；
+     本工具只读识别容器外壳（ZIP 内 info / state.info / azfyMemory.info / Report.zip 等明文成员），
+     不解密、不改写，只把文件结构与可读元数据摊开，并说明为何读不到清单定额明细。 */
+  function epointKind(name) {
+    if (/\.eys[0-9]*$/i.test(name)) return { code: 'EYS', label: '新点工程包（EYS）' };
+    if (/\.emjyx$/i.test(name)) return { code: 'EMJYX', label: '新点电子标书（emjyx）' };
+    if (/\.gc$/i.test(name)) return { code: 'GC', label: '新点单位工程（gc）' };
+    return { code: 'EPOINT', label: '新点文件' };
+  }
+  function hexHead(u8, n) {
+    var s = [];
+    for (var i = 0; i < Math.min(n, u8.length); i++) s.push((u8[i] < 16 ? '0' : '') + u8[i].toString(16));
+    return s.join(' ');
+  }
+  function entropyOf(u8) {
+    var c = new Uint32Array(256), n = Math.min(u8.length, 65536);
+    for (var i = 0; i < n; i++) c[u8[i]]++;
+    var h = 0;
+    for (var k = 0; k < 256; k++) if (c[k]) { var p = c[k] / n; h -= p * Math.log2(p); }
+    return Math.round(h * 1000) / 1000;
+  }
+  function textOf(u8) {
+    if (!u8) return '';
+    if (u8[0] === 0xff && u8[1] === 0xfe) return TD_UTF16.decode(u8);
+    if (u8[0] === 0xef && u8[1] === 0xbb) return TD_UTF8.decode(u8.subarray(3));
+    return TD_UTF8.decode(u8);
+  }
+  async function readEpoint(file) {
+    var buf = await file.arrayBuffer(), u8 = new Uint8Array(buf);
+    var kind = epointKind(file.name);
+    var out = { kind: 'epoint', code: kind.code, label: kind.label, name: file.name, size: file.size,
+      members: [], stats: { units: 0, report_templates: 0, encrypted_members: 0, plain_members: 0, encrypted_bytes: 0 }, notes: [] };
+    var isZip = u8.length > 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 0x03 && u8[3] === 0x04;
+    out.container = isZip ? 'zip' : 'binary';
+    out.head = hexHead(u8, 12);
+    out.entropy = entropyOf(u8.length > 65536 ? u8.subarray(0, 65536) : u8);
+    if (!isZip) {
+      out.stats.encrypted_bytes = u8.length;
+      out.stats.encrypted_members = 1;
+      out.members.push({ name: file.name, size: u8.length, state: 'encrypted', note: '新点加密数据段（无 ZIP 外壳）' });
+      out.notes.push('该文件整体为新点加密数据段，没有可读的容器外壳。');
+      return out;
+    }
+    var zip = await readZipEntries(buf);
+    var files = zip.entries.filter(function (e) { return e.name.charAt(e.name.length - 1) !== '/'; });
+    var byName = {};
+    files.forEach(function (e) { byName[e.name] = e; });
+    async function readMember(name) {
+      var e = byName[name];
+      if (!e) return null;
+      try { return await unzip(zip, e); } catch (err) { return null; }
+    }
+    for (var i = 0; i < files.length; i++) {
+      var e = files[i], lower = e.name.toLowerCase();
+      var fsize = e.usize === undefined ? (e.size || 0) : e.usize;
+      var rec = { name: e.name, size: fsize, state: 'plain', note: '明文元数据' };
+      if (/\.gc$/.test(lower)) {
+        rec.state = 'encrypted'; rec.note = '新点 AES 加密（单位工程）';
+        out.stats.encrypted_bytes += fsize;
+        out.stats.encrypted_members++;
+        out.stats.unit_files = (out.stats.unit_files || 0) + 1;
+      } else if (/(^|\/)xm\.info$/.test(lower)) {
+        rec.state = 'encrypted'; rec.note = '新点 AES 加密（工程主数据）';
+        out.stats.encrypted_bytes += fsize;
+        out.stats.encrypted_members++;
+      } else if (/\.zip$/.test(lower)) {
+        rec.state = 'zip'; rec.note = '嵌套压缩包';
+      } else {
+        out.stats.plain_members++;
+      }
+      out.members.push(rec);
+    }
+    // info：单位工程 GID 清单
+    var gids = {}, gidList = [];
+    var infoBytes = await readMember('info');
+    if (infoBytes) {
+      var infoText = textOf(infoBytes);
+      var m = infoText.match(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g) || [];
+      m.forEach(function (g) { var k = g.toLowerCase(); if (!gids[k]) { gids[k] = 1; gidList.push(k); } });
+    }
+    // state.info：工程 GID 与单位工程页签状态
+    var stateBytes = await readMember('state.info');
+    var stateText = stateBytes ? textOf(stateBytes) : '';
+    var pg = stateText.match(/projectGId="([^"]+)"/);
+    out.stats.project_gid = pg ? pg[1] : '';
+    var gcCount = (stateText.match(/<dicGcState/g) || []).length;
+    out.stats.units = out.stats.unit_files || 0;
+    out.stats.gid_count = gidList.length || gcCount;
+    // azfyMemory.info：单位工程安装费记忆条数
+    var memBytes = await readMember('azfyMemory.info');
+    if (memBytes) out.stats.memory_rows = (textOf(memBytes).match(/<dicGcMemory/g) || []).length;
+    // Report.zip：报表模板数量
+    var repBytes = await readMember('Report.zip');
+    if (repBytes) {
+      try {
+        var rz = await readZipEntries(repBytes.buffer.slice(repBytes.byteOffset, repBytes.byteOffset + repBytes.byteLength));
+        out.stats.report_templates = rz.entries.filter(function (x) { return /\.repcfg$/i.test(x.name); }).length;
+      } catch (err) {}
+    }
+    out.gids = gidList;
+    out.notes.push('xm.info 与 ' + out.stats.encrypted_members + ' 个数据段为新点 AES 加密，未解密。');
+    return out;
+  }
+
+  var api = { readGBQ: readGBQ, readEpoint: readEpoint, epointKind: epointKind, parseGSP: parseGSP, readZipEntries: readZipEntries, unzip: unzip,
+    Rijndael256: Rijndael256, decodeEnvelope: decodeEnvelope, MASK_MODEL: MASK_MODEL, inflate: inflate,
+    SchemaReader: SchemaReader, utf16Units: utf16Units, inflateRaw: inflateRaw };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.GBQReader = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* UI：仿广联达云计价分部分项界面，数据与展示分离，只读。 */
+(function () {
+  'use strict';
+  var S = { data: null, unit: 0, tab: 'fbfx', q: '', section: '', level: 'all',
+    collapsed: {}, picked: null, pickBill: null, selKey: '', costCollapsed: {}, csCollapsed: {},
+    treeCol: {}, secCol: {}, qtItem: '', hjCat: -1, t0: 0, fileName: '', snapshot: false, detailOn: true,
+    colFold: {} }; // 整栏折叠：undefined = 跟随屏幕宽度（桌面展开 / 手机收起）
+  // 层级只决定「默认展开到哪一级」，不再裁剪数据：箭头始终可手动展开 / 折叠
+  // sec = 允许直接显示的分部最深 depth；row = 允许直接显示的明细行（清单 1 / 定额 2 / 主材 3）
+  var LVCAP = {
+    s1: { sec: 1, row: 0 }, s2: { sec: 2, row: 0 }, s3: { sec: 3, row: 0 }, s4: { sec: 4, row: 0 },
+    bill: { sec: 9, row: 1 }, quota: { sec: 9, row: 2 }, all: { sec: 9, row: 3 }
+  };
+  var LV_OPTS = [['s1', '一级分部'], ['s2', '二级分部'], ['s3', '三级分部'], ['s4', '四级分部'],
+    ['bill', '清单'], ['quota', '定额'], ['all', '全部']];
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) {
+    return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function money(v) {
+    if (v === null || v === undefined || v === '') return '';
+    if (typeof v === 'object') return JSON.stringify(v);
+    var n = Number(v);
+    return isFinite(n) ? n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v);
+  }
+  function unit() { return S.data && S.data.units[S.unit]; }
+  // 数据页才显示「层级/搜索/工料机/导出」，新点识别页与起始页隐藏
+  function chromeData(on) {
+    ['levelSel', 'search', 'exportBtn', 'detailBtn', 'xlsxBtn'].forEach(function (id) {
+      var el = $(id); if (!el) return;
+      if (id === 'levelSel' && $('levelWrap')) { $('levelWrap').style.display = on ? '' : 'none'; return; }
+      if (id === 'exportBtn') el.style.display = on && !S.snapshot ? '' : 'none';
+      else el.style.display = on ? '' : 'none';
+    });
+  }
+  function match(v) {
+    if (!S.q) return false;
+    return String(v === null || v === undefined ? '' : v).toLowerCase().indexOf(S.q.toLowerCase()) >= 0;
+  }
+  function cell(v, cls, title) {
+    var t = title === undefined ? v : title, raw = String(v === null || v === undefined ? '' : v);
+    var multi = raw.indexOf('\n') >= 0;
+    var text = esc(v);
+    if (multi) text = text.replace(/\r?\n/g, '<br>');
+    return '<td class="' + (cls || '') + (multi ? ' multi' : '') + (match(v) ? ' match' : '') +
+      '" title="' + esc(t) + '">' + text + '</td>';
+  }
+  function num(v) {
+    return '<td class="num' + (match(v) ? ' match' : '') + '">' + esc(v === null || v === undefined ? '' : money(v)) + '</td>';
+  }
+
+  var TABS = [
+    ['cost', '造价分析'], ['fbfx', '分部分项'], ['csxm', '措施项目'],
+    ['qt', '其他项目'], ['hj', '人材机汇总'], ['fee', '费用汇总']
+  ];
+
+  // 「显示层级」下拉：宽度按最长选项的文字实测值撑开，文字在框内水平 + 垂直居中，箭头跟在文字右侧
+  function fitLevelSel() {
+    var sel = $('levelSel');
+    if (!sel) return;
+    var cs = getComputedStyle(sel);
+    var cv = fitLevelSel._cv || (fitLevelSel._cv = document.createElement('canvas'));
+    var ctx = cv.getContext('2d');
+    ctx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    var w = 0;
+    for (var i = 0; i < LV_OPTS.length; i++) w = Math.max(w, ctx.measureText(LV_OPTS[i][1]).width);
+    // 文字严格居中：左右内边距对称 15 + 边框 2 + 余量 8；箭头绝对定位在右侧，不占文字位置
+    sel.style.width = Math.max(76, Math.ceil(w) + 40) + 'px';
+  }
+  function lvLabel(v) {
+    for (var i = 0; i < LV_OPTS.length; i++) if (LV_OPTS[i][0] === v) return LV_OPTS[i][1];
+    return '全部';
+  }
+  function setLevel(v, quiet) {
+    // 切换层级时清掉手工展开 / 折叠的痕迹：新层级始终按自己的默认深度重新展开，
+    // 否则之前手动折叠过的分部会「卡」在折叠态（选「清单」却看不到清单）。
+    if (!quiet && S.level !== v) S.collapsed = {};
+    S.level = v;
+    if ($('levelTx')) $('levelTx').textContent = lvLabel(v);
+    var menu = $('levelMenu');
+    if (menu) {
+      var bs = menu.querySelectorAll('button[data-v]');
+      for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('on', bs[i].getAttribute('data-v') === v);
+    }
+    if (!quiet) renderGrid();
+  }
+  function closeLevelMenu() {
+    var menu = $('levelMenu'), btn = $('levelSel');
+    if (menu) menu.style.display = 'none';
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  function toggleLevelMenu() {
+    var menu = $('levelMenu'), btn = $('levelSel');
+    if (!menu) return;
+    var open = menu.style.display !== 'none';
+    menu.style.display = open ? 'none' : '';
+    if (btn) btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+  }
+
+  function start() {
+    chromeData(false);
+    fitLevelSel();
+    window.addEventListener('resize', function () { fitLevelSel(); syncColVis(); });
+    if ($('levelSel')) {
+      $('levelSel').onclick = function (e) { e.stopPropagation(); toggleLevelMenu(); };
+    }
+    if ($('levelMenu')) $('levelMenu').onclick = function (e) {
+      var b = e.target.closest ? e.target.closest('button[data-v]') : null;
+      if (!b) return;
+      setLevel(b.getAttribute('data-v'));
+      closeLevelMenu();
+    };
+    document.addEventListener('click', function (e) {
+      var colBtn = e.target.closest ? e.target.closest('[data-col]') : null;
+      if (colBtn) {
+        var ck = colBtn.getAttribute('data-col');
+        if (ck === 't1' || ck === 't2') { setColFold(ck, !colFolded(ck)); return; }
+      }
+      var menu = $('levelMenu');
+      if (menu && menu.style.display !== 'none' && !($('levelWrap') && $('levelWrap').contains(e.target))) closeLevelMenu();
+    });
+    // 手机上点浮层以外区域自动收起侧栏
+    document.addEventListener('click', function (e) {
+      if (!isNarrow() || !e.target.closest || e.target.closest('.tree1,.tree2,.rail')) return;
+      var changed = false;
+      ['t1', 't2'].forEach(function (k) { if (!colFolded(k)) { S.colFold[k] = true; changed = true; } });
+      if (changed) { saveColFold(); syncColVis(); }
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLevelMenu(); });
+    initSplitter();
+    initCols();
+    bindTreeClicks();
+    try { S.detailOn = localStorage.getItem('gbqDetailOn') !== '0'; } catch (e) {}
+    if ($('grid')) $('grid').onclick = onGridClick;
+    if ($('detailBtn')) $('detailBtn').onclick = toggleDetail;
+    $('pickBtn').onclick = function () { $('fileInput').click(); };
+    $('fileInput').onchange = function () { if (this.files && this.files[0]) load(this.files[0]); };
+    $('themeBtn').onclick = function () {
+      var cur = document.documentElement.getAttribute('data-theme');
+      var next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      $('themeBtn').textContent = next === 'dark' ? '浅色' : '深色';
+      try { localStorage.setItem('gbqToolTheme', next); } catch (e) {}
+    };
+    try { if (localStorage.getItem('gbqToolTheme') === 'dark') $('themeBtn').click(); } catch (e) {}
+    document.addEventListener('dragover', function (e) {
+      e.preventDefault();
+      if ($('dropZone')) $('dropZone').classList.add('over');
+    });
+    document.addEventListener('dragleave', function (e) {
+      if ($('dropZone')) $('dropZone').classList.remove('over');
+    });
+    document.addEventListener('drop', function (e) {
+      e.preventDefault();
+      if ($('dropZone')) $('dropZone').classList.remove('over');
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) load(f);
+    });
+    $('search').oninput = function () {
+      var q = this.value.trim();
+      // 筛选条件变化时清空折叠状态：命中行不会被之前折叠的父级藏起来，箭头也照常可点
+      if (q !== S.q) S.collapsed = {};
+      S.q = q; renderGrid();
+    };
+    if ($('exportBtn')) $('exportBtn').onclick = exportHtml;
+    // 导出清单弹窗
+    if ($('xlsxBtn')) $('xlsxBtn').onclick = openXlsxDlg;
+    if ($('xlsxCancel')) $('xlsxCancel').onclick = closeXlsxDlg;
+    if ($('xlsxGo')) $('xlsxGo').onclick = doExportXlsx;
+    if ($('xlsxMask')) $('xlsxMask').onclick = function (e) { if (e.target === this) closeXlsxDlg(); };
+    if ($('xlsxPre')) {
+      $('xlsxPre').checked = XL.pre;
+      $('xlsxPre').onchange = function () { XL.pre = this.checked; renderXlsxList(); };
+    }
+    if ($('xlsxAll')) $('xlsxAll').onchange = function () {
+      var on = this.checked, units = (S.data && S.data.units) || [];
+      units.forEach(function (u, i) { XL.sel[i] = on; });
+      renderXlsxList();
+    };
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('xlsxMask') && $('xlsxMask').style.display !== 'none') closeXlsxDlg();
+    });
+  }
+
+  // 工料显示框：拖动分隔条上下调整高度，记住上次高度
+  function setDetailHeight(h) {
+    var d = $('detail'); if (!d) return;
+    var box = d.parentElement.getBoundingClientRect();
+    // 不按当前 top 反推上限（top 已含当前详情高度），只给主表保留 60px
+    if (box.height > 0) h = Math.max(80, Math.min(box.height - 60, h));
+    d.style.height = h + 'px';
+  }
+  function initSplitter() {
+    var sp = $('splitter'), d = $('detail');
+    if (!sp || !d) return;
+    function drag(e) {
+      var y0 = e.clientY, h0 = d.getBoundingClientRect().height, pid = e.pointerId;
+      try { sp.setPointerCapture(pid); } catch (err) {}
+      document.body.style.cursor = 'ns-resize';
+      document.body.style.userSelect = 'none';
+      function mv(ev) { setDetailHeight(h0 + y0 - ev.clientY); }
+      function up() {
+        sp.removeEventListener('pointermove', mv);
+        sp.removeEventListener('pointerup', up);
+        sp.removeEventListener('pointercancel', up);
+        try { sp.releasePointerCapture(pid); } catch (err) {}
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        try { localStorage.setItem('gbqDetailH', d.getBoundingClientRect().height); } catch (err) {}
+      }
+      sp.addEventListener('pointermove', mv);
+      sp.addEventListener('pointerup', up);
+      sp.addEventListener('pointercancel', up);
+      e.preventDefault();
+    }
+    sp.addEventListener('pointerdown', drag);
+    sp.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  }
+
+  /* ---------- 工程结构 / 分部专业 列宽拖动（记住上次宽度） ---------- */
+  var COL_DEF = { t1: 216, t2: 214 };
+  var COLW = { t1: COL_DEF.t1, t2: COL_DEF.t2 };
+  function colEl(k) { return $(k === 't1' ? 'tree1' : 'tree2'); }
+  function applyColW(k, w) {
+    var el = colEl(k);
+    if (!el) return;
+    w = Math.round(Math.max(120, Math.min(620, w)));
+    el.style.width = w + 'px';
+    COLW[k] = w;
+  }
+  function saveColW() {
+    try { localStorage.setItem('gbqColW', JSON.stringify({ t1: COLW.t1, t2: COLW.t2 })); } catch (e) {}
+  }
+  // 整栏展开 / 折叠：桌面默认展开、手机默认收起；用户点过之后按用户选择（存 localStorage）
+  function isNarrow() { return !!(window.matchMedia && window.matchMedia('(max-width:760px)').matches); }
+  function colFolded(k) { var v = S.colFold[k]; return v === undefined || v === null ? isNarrow() : !!v; }
+  function saveColFold() {
+    try { localStorage.setItem('gbqColFold', JSON.stringify(S.colFold)); } catch (e) {}
+  }
+  function colAllowed(k) { return k === 't1' || S.tab === 'fbfx' || S.tab === 'qt' || S.tab === 'hj'; }
+  function syncColVis() {
+    ['t1', 't2'].forEach(function (k) {
+      var el = colEl(k), rail = $(k === 't1' ? 'rail1' : 'rail2'), sp = $(k === 't1' ? 'hs1' : 'hs2');
+      var allowed = colAllowed(k), show = allowed && !colFolded(k);
+      if (el) { el.style.display = show ? '' : 'none'; el.classList.toggle('folded', !show); }
+      if (rail) rail.style.display = (allowed && colFolded(k)) ? 'flex' : 'none';
+      if (sp) sp.style.display = show ? '' : 'none';
+    });
+  }
+  function setColFold(k, fold) {
+    S.colFold[k] = !!fold;
+    if (isNarrow() && !fold) { // 手机上同时只展开一栏，避免两块浮层叠在一起
+      var other = k === 't1' ? 't2' : 't1';
+      if (!colFolded(other)) S.colFold[other] = true;
+    }
+    saveColFold(); syncColVis();
+  }
+  function bindCol(spId, k) {
+    var sp = $(spId), el = colEl(k);
+    if (!sp || !el) return;
+    sp.addEventListener('dblclick', function () { applyColW(k, COL_DEF[k]); saveColW(); });
+    sp.addEventListener('pointerdown', function (e) {
+      var x0 = e.clientX, w0 = el.getBoundingClientRect().width, pid = e.pointerId;
+      try { sp.setPointerCapture(pid); } catch (err) {}
+      sp.classList.add('drag');
+      document.body.style.cursor = 'ew-resize';
+      document.body.style.userSelect = 'none';
+      function mv(ev) { applyColW(k, w0 + ev.clientX - x0); }
+      function up() {
+        sp.removeEventListener('pointermove', mv);
+        sp.removeEventListener('pointerup', up);
+        sp.removeEventListener('pointercancel', up);
+        try { sp.releasePointerCapture(pid); } catch (err) {}
+        sp.classList.remove('drag');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        saveColW();
+      }
+      sp.addEventListener('pointermove', mv);
+      sp.addEventListener('pointerup', up);
+      sp.addEventListener('pointercancel', up);
+      e.preventDefault();
+    });
+  }
+  function initCols() {
+    try {
+      var s = JSON.parse(localStorage.getItem('gbqColW') || 'null');
+      if (s && s.t1) applyColW('t1', s.t1);
+      if (s && s.t2) applyColW('t2', s.t2);
+    } catch (e) {}
+    try {
+      var f = JSON.parse(localStorage.getItem('gbqColFold') || 'null');
+      if (f) { if (f.t1 !== undefined) S.colFold.t1 = !!f.t1; if (f.t2 !== undefined) S.colFold.t2 = !!f.t2; }
+    } catch (e) {}
+    bindCol('hs1', 't1');
+    bindCol('hs2', 't2');
+    syncColVis();
+  }
+
+  /* ---------- 新点（Epoint）文件：只读识别容器外壳 ---------- */
+  function isEpointName(name) { return /\.(eys[0-9]*|emjyx|gc)$/i.test(String(name || '')); }
+  function loadEpoint(file) {
+    $('startView').style.display = 'none';
+    $('workView').style.display = 'none';
+    $('tabs').style.display = 'none';
+    $('convertView').style.display = 'flex';
+    showMsg('正在识别新点文件 ' + file.name + ' …');
+    setProgress(30);
+    window.GBQReader.readEpoint(file).then(function (info) {
+      setProgress(100);
+      renderEpoint(info);
+    }).catch(function (e) {
+      showMsg('读取失败：' + (e && e.message ? e.message : e), true);
+    });
+  }
+  function renderEpoint(info) {
+    function mb(n) { return (n / 1048576).toFixed(2) + ' MB'; }
+    var st = info.stats || {};
+    var h = '<div class="ep">';
+    h += '<div class="ep-hd"><span class="ep-badge">新点</span><div><b>' + esc(info.name) + '</b>' +
+      '<div class="hint">' + esc(info.label) + ' · ' + (info.container === 'zip' ? 'ZIP 容器（外壳可读）' : '单一加密数据段') +
+      ' · ' + mb(info.size) + '</div></div></div>';
+    h += '<div class="ep-warn"><b>数据段无法离线解密</b>：新点的 <code>xm.info</code> 与各单位工程 <code>*.gc</code> 是' +
+      '「分组密码 + 授权校验」两段结构 —— 密文由新点原生模块 <code>FileEncrypt.dll</code> 处理，密钥由授权模块 ' +
+      '<code>EP_WPF_ZJ（加密锁 / 云授权）</code> 通过 <code>SetKey</code> 下发，<b>密文文件里不含密钥</b>' +
+      '（首字节 <code>0x01</code>、尾部固定 <code>00 01 01</code>、熵值 ' + (info.entropy || '≈8.0') + '）。' +
+      '因此 <b>清单 / 定额 / 人材机 / 费用明细无法在本工具内显示</b>，这是文件本身的授权限制，不是解析失败。' +
+      '下面列出外壳里可读的全部结构。</div>';
+    h += '<div class="ep-cards">';
+    function card(k, v, note) { return '<div class="ep-card"><span>' + esc(k) + '</span><b>' + esc(v) + '</b>' + (note ? '<i>' + esc(note) + '</i>' : '') + '</div>'; }
+    if (info.container === 'zip') {
+      h += card('单位工程', st.units || 0, '*.gc 单位工程文件');
+      h += card('加密数据段', st.encrypted_members || 0, '含 xm.info 主数据 · ' + mb(st.encrypted_bytes || 0));
+      h += card('明文成员', st.plain_members || 0, '元数据 / 配置');
+      h += card('报表模板', st.report_templates || 0, 'Report.zip 内 .repcfg');
+    } else {
+      h += card('文件大小', mb(info.size), '整体加密');
+      h += card('文件头', info.head, 'hex');
+      h += card('熵值', info.entropy, '接近 8.0 即密文');
+    }
+    h += '</div>';
+    if (st.project_gid) h += '<div class="ep-line">工程 GID：<code>' + esc(st.project_gid) + '</code></div>';
+    if (info.members && info.members.length) {
+      h += '<div class="ep-tbl"><table><colgroup><col style="width:auto"><col style="width:110px"><col style="width:150px"></colgroup>' +
+        '<thead><tr><th>容器成员</th><th class="num">大小</th><th>状态</th></tr></thead><tbody>';
+      info.members.forEach(function (m) {
+        var cls = m.state === 'encrypted' ? 'ep-enc' : m.state === 'zip' ? 'ep-zip' : '';
+        h += '<tr class="' + cls + '"><td title="' + esc(m.name) + '">' + esc(m.name) + '</td>' +
+          '<td class="num">' + (m.size >= 1048576 ? mb(m.size) : (m.size / 1024).toFixed(1) + ' KB') + '</td>' +
+          '<td>' + esc(m.note) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    h += '<div class="ep-tip"><b>想核清单与定额，走导出通道即可。</b>新点自身支持「导出 Excel」与 XML 接口' +
+      '（其导入过滤器为 <code>*.xml;*.jstbx;*.jskzx</code>）：在新点里打开工程 → 导出分部分项 / 措施项目 / 人材机 / 费用汇总，' +
+      '把导出的表或 XML 给我，我给工具加一条导入通道，按现在的页签样式直接核量核价。' +
+      '加密数据段本身不做破解（密钥在加密锁/云授权里，绕过它属于破解软件授权）。</div>';
+    h += '<div class="ep-actions"><button class="btn primary" id="epAgain">选择其它文件</button></div>';
+    h += '</div>';
+    chromeData(false);
+    $('fileName').textContent = info.name;
+    $('fileName').title = info.name;
+    var box = $('epointView');
+    box.innerHTML = h;
+    box.style.display = 'flex';
+    $('convertView').style.display = 'none';
+    $('statusLeft').innerHTML = '已识别 <b>' + esc(info.name) + '</b> · ' + esc(info.label) + ' · 加密数据段仅识别不解析';
+    $('statusRight').textContent = '离线只读 · 未解密 · 未修改原文件';
+    var again = $('epAgain');
+    if (again) again.onclick = function () {
+      box.style.display = 'none';
+      chromeData(false);
+      $('fileName').textContent = '未打开工程';
+      $('fileName').title = '';
+      $('startView').style.display = 'flex';
+      $('statusLeft').textContent = '就绪 · 离线只读';
+      $('statusRight').textContent = '';
+    };
+  }
+
+  function load(file) {
+    if (isEpointName(file.name)) { loadEpoint(file); return; }
+    if (!/\.(gbq[0-9]?|zip)$/i.test(file.name)) {
+      showMsg('请选择广联达 .gbq7 / .gbq6，或新点 .EYS11 / .emjyx 计价文件', true);
+      return;
+    }
+    $('startView').style.display = 'none';
+    $('convertView').style.display = 'flex';
+    $('workView').style.display = 'none';
+    if ($('epointView')) $('epointView').style.display = 'none';
+    showMsg('正在读取 ' + file.name + ' …');
+    setProgress(2);
+    S.t0 = Date.now();
+    setTimeout(function () {
+      window.GBQReader.readGBQ(file, function (text, p) {
+        showMsg(text);
+        setProgress(p);
+      }).then(function (data) {
+        applyData(data, file.name, { secs: ((Date.now() - S.t0) / 1000).toFixed(1) });
+      }).catch(function (e) {
+        // 扩展名不是新点、但内容是新点容器（ZIP 内含 xm.info）时，转到新点识别页
+        window.GBQReader.readEpoint(file).then(function (info) {
+          var isEpointZip = info.container === 'zip' && info.members.some(function (m) { return /(^|\/)xm\.info$/i.test(m.name); });
+          if (isEpointZip) { renderEpoint(info); return; }
+          showMsg('读取失败：' + (e.message || e), true);
+          $('startView').style.display = 'flex';
+          $('convertView').style.display = 'none';
+        }).catch(function () {
+          showMsg('读取失败：' + (e.message || e), true);
+          $('startView').style.display = 'flex';
+          $('convertView').style.display = 'none';
+        });
+      });
+    }, 30);
+  }
+
+  // 解析完成 / 快照载入 共用：复位视图状态并渲染
+  function applyData(data, name, opt) {
+    opt = opt || {};
+    S.data = data;
+    S.fileName = name || data.project.name || '工程';
+    S.snapshot = !!opt.snapshot;
+    S.unit = 0;
+    S.tab = 'fbfx';
+    S.q = '';
+    S.section = '';
+    S.level = 'all';
+    S.collapsed = {};
+    S.picked = null; S.selKey = ''; S.costCollapsed = {}; S.csCollapsed = {};
+    S.qtItem = ''; S.hjCat = -1;
+    setLevel('all', true);
+    if ($('search')) $('search').value = '';
+    $('fileName').textContent = S.fileName + (opt.snapshot ? '（快照）' : '');
+    $('fileName').title = S.fileName;
+    chromeData(true);
+    $('convertView').style.display = 'none';
+    if ($('epointView')) $('epointView').style.display = 'none';
+    $('tabs').style.display = 'flex';
+    $('workView').style.display = 'flex';
+    try { var dh = Number(localStorage.getItem('gbqDetailH')); if (dh > 0) setDetailHeight(dh); } catch (e) {}
+    $('statusLeft').innerHTML = '已读取 <b>' + esc(data.project.name) + '</b> · ' + data.counts.units +
+      ' 个单位工程 · 造价 <b>¥' + money(data.project.amount) + '</b>' +
+      (data.partial ? ' · <span class="warn">部分表未解析</span>' : '');
+    $('statusRight').textContent = (opt.secs ? '解析 ' + opt.secs + ' 秒 · ' : '') +
+      (data.counts.bill_items ? '清单 ' + data.counts.bill_items + ' · 定额 ' + data.counts.quota_items
+        : '定额模式 · 定额 ' + data.counts.quota_items) +
+      ' · ' + (opt.snapshot ? '离线快照' : '离线只读') + (opt.time ? ' · ' + opt.time : '');
+    renderTabs(); renderTrees(); renderGrid();
+  }
+  function setProgress(p) { $('progressBar').style.width = Math.max(0, Math.min(100, p)) + '%'; }
+  function showMsg(text, err) {
+    ['msg1', 'msg2'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'msg' + (err ? ' err' : '');
+    });
+  }
+
+  /* ---------- 导出为独立 HTML 快照 ---------- */
+  var B64CH = 0x8000;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function bytesToB64(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i += B64CH) {
+      s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + B64CH, u8.length)));
+    }
+    return btoa(s);
+  }
+  function b64ToBytes(b64) {
+    var bin = atob(b64), a = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return a;
+  }
+  function throughStream(u8, stream) {
+    var s = new Blob([u8]).stream().pipeThrough(stream);
+    return new Response(s).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function gzipBytes(u8) { return throughStream(u8, new CompressionStream('gzip')); }
+  function gunzipBytes(u8) { return throughStream(u8, new DecompressionStream('gzip')); }
+  function safeFileName(s) {
+    return String(s || '工程').replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || '工程';
+  }
+
+  // 用当前页面的克隆作外壳：清掉渲染结果，注入压缩数据，保持零外部依赖
+  function buildSnapshotHtml(payload) {
+    var root = document.documentElement.cloneNode(true);
+    function q(sel) { return root.querySelector(sel); }
+    var t = q('title');
+    if (t) t.textContent = (payload.project || payload.name) + ' · GBQ7 预览快照';
+    ['grid', 'detailBody', 'tree1', 'tree2', 'tabs'].forEach(function (id) {
+      var el = q('#' + id);
+      if (el) el.innerHTML = '';
+    });
+    var sv = q('#startView'); if (sv) sv.style.display = 'none';
+    var xm = q('#xlsxMask'); if (xm) xm.style.display = 'none';
+    var ep = q('#epointView'); if (ep) { ep.innerHTML = ''; ep.style.display = 'none'; }
+    var cv = q('#convertView'); if (cv) cv.style.display = 'flex';
+    var wv = q('#workView'); if (wv) wv.style.display = 'none';
+    var tb = q('#tabs'); if (tb) tb.style.display = 'none';
+    var fn = q('#fileName'); if (fn) { fn.textContent = S.fileName + '（快照）'; fn.title = S.fileName; }
+    // 快照是纯预览：不再保留「导出 HTML」入口
+    var eb = q('#exportBtn'); if (eb && eb.parentNode) eb.parentNode.removeChild(eb);
+    var m2 = q('#msg2'); if (m2) { m2.className = 'msg'; m2.textContent = '正在载入工程快照…'; }
+    var pb = q('#progressBar'); if (pb) { pb.style.display = 'block'; pb.style.width = '55%'; }
+    var sl = q('#statusLeft'); if (sl) sl.textContent = '本地快照 · 载入中…';
+    var sr = q('#statusRight'); if (sr) sr.textContent = '';
+    var olds = root.querySelectorAll('script[data-snapshot]');
+    for (var i = 0; i < olds.length; i++) olds[i].parentNode.removeChild(olds[i]);
+    var sc = document.createElement('script');
+    sc.setAttribute('data-snapshot', '1');
+    sc.textContent = 'window.__GBQ_SNAPSHOT__=' + JSON.stringify(payload).replace(/</g, '\\u003c') + ';';
+    var scripts = root.querySelectorAll('script');
+    var last = scripts[scripts.length - 1];
+    last.parentNode.insertBefore(sc, last);
+    return '<!DOCTYPE html>\n' + root.outerHTML;
+  }
+
+  function exportHtml() {
+    if (!S.data) { $('statusRight').textContent = '请先打开一个 GBQ7 工程再导出'; return; }
+    var btn = $('exportBtn');
+    if (!btn || btn.disabled) return;
+    var label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '生成中…';
+    $('statusRight').textContent = '正在压缩工程数据…';
+    var json = JSON.stringify(S.data);
+    gzipBytes(new TextEncoder().encode(json)).then(function (gz) {
+      var d = new Date();
+      var payload = {
+        v: 1,
+        name: S.fileName,
+        project: S.data.project.name || S.fileName,
+        amount: S.data.project.amount,
+        units: S.data.units.length,
+        time: d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+          ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()),
+        gz: bytesToB64(gz)
+      };
+      var html = buildSnapshotHtml(payload);
+      var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = safeFileName(payload.project) + '-预览快照.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 5000);
+      btn.disabled = false;
+      btn.textContent = label;
+      $('statusLeft').innerHTML = '已导出快照 <b>' + esc(a.download) + '</b> · ' + (blob.size / 1048576).toFixed(2) + ' MB';
+      $('statusRight').textContent = '双击该文件即可离线查看，无需再选 GBQ7';
+    }).catch(function (e) {
+      btn.disabled = false;
+      btn.textContent = label;
+      $('statusRight').textContent = '导出失败：' + (e.message || e);
+    });
+  }
+
+  // 快照文件启动：直接解压内嵌数据并进入工作界面
+  function bootSnapshot() {
+    var snap = window.__GBQ_SNAPSHOT__;
+    if (!snap || !snap.gz) return false;
+    $('startView').style.display = 'none';
+    $('convertView').style.display = 'flex';
+    $('workView').style.display = 'none';
+    showMsg('正在载入工程快照…');
+    setProgress(45);
+    gunzipBytes(b64ToBytes(snap.gz)).then(function (u8) {
+      var data = JSON.parse(new TextDecoder().decode(u8));
+      setProgress(100);
+      applyData(data, snap.name || data.project.name, { snapshot: true, time: snap.time });
+    }).catch(function (e) {
+      showMsg('快照载入失败：' + (e.message || e) + '，可点下方重新选择 GBQ7 文件。', true);
+      $('startView').style.display = 'flex';
+      $('convertView').style.display = 'none';
+    });
+    return true;
+  }
+
+  function renderTabs() {
+    var h = '';
+    TABS.forEach(function (t) {
+      h += '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+    });
+    $('tabs').innerHTML = h;
+    var bs = $('tabs').querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) (function (b) {
+      b.onclick = function () {
+        S.tab = b.getAttribute('data-t');
+        S.q = ''; if ($('search')) $('search').value = '';
+        S.qtItem = ''; S.hjCat = -1;
+        renderTabs(); renderTrees(); renderGrid();
+      };
+    })(bs[i]);
+  }
+
+  /* ---------- 目录树：缩进 + 展开箭头 + 类型图标 + 层级导引线 ---------- */
+  var TSTEP = 14, TPAD = 9;
+  var ICON_SVG = {
+    bld: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M2.6 13.4V3.3a.8.8 0 0 1 .8-.8h4.9a.8.8 0 0 1 .8.8v10.1"/><path d="M9.1 7.6h3.2a.8.8 0 0 1 .8.8v5"/><path d="M1.5 13.4h13"/><path d="M4.5 5.3h1.7M4.5 7.5h1.7M4.5 9.7h1.7M11 9.4h.9M11 11.3h.9"/></svg>',
+    house: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M2.3 7.7 8 2.9l5.7 4.8"/><path d="M3.8 7.5v6h8.4v-6"/><path d="M6.6 13.5v-3h2.8v3"/></svg>',
+    folder: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M1.9 5.3a.9.9 0 0 1 .9-.9h2.9l1.3 1.5h6.2a.9.9 0 0 1 .9.9v5.5a.9.9 0 0 1-.9.9H2.8a.9.9 0 0 1-.9-.9z"/></svg>',
+    doc: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M4 2.6h4.6l3.4 3.3v7.5H4z"/><path d="M8.6 2.6v3.3h3.4"/><path d="M6 8.6h4M6 10.9h4"/></svg>',
+    list: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M8 2.5 2.4 5.3 8 8.1l5.6-2.8z"/><path d="M2.4 9.6 8 12.4l5.6-2.8"/></svg>'
+  };
+  var CHEV = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.3 3.7 10.6 8l-4.3 4.3"/></svg>';
+  // 表格行内的展开箭头（比字符 ▾ / ▸ 更锐利）
+  var CARET_OPEN = '<svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(90deg)"><path d="M4.6 2.5 8.1 6l-3.5 3.5"/></svg>';
+  var CARET_CLOSED = '<svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 2.5 8.1 6l-3.5 3.5"/></svg>';
+  // 侧栏标题栏：标题 + 计数 + 整栏收起按钮（收起后由 .rail 窄条恢复）
+  var COL_FOLD_ICON = '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.8 2.5 4.4 6l3.4 3.5"/></svg>';
+  function treeHd(title, count, col) {
+    var t = esc(title);
+    return '<div class="tree-hd"><span>' + t + '</span><span class="hd-r"><span class="cnt">' +
+      esc(count === undefined || count === null ? '' : count) + '</span>' +
+      '<button type="button" class="tcol" data-col="' + col + '" title="收起' + t + '栏" aria-label="收起' + t + '栏">' +
+      COL_FOLD_ICON + '</button></span></div>';
+  }
+  // 一行树节点：层级导引线 → 展开箭头 → 类型图标 → 名称 → 计数
+  function treeRow(o) {
+    var depth = o.depth || 0, pad = TPAD + depth * TSTEP, h = '', guides = o.guides || [];
+    for (var d = 0; d < depth; d++) {
+      // guides[k] = 第 k 层节点后面还有兄弟。缩进 d 的竖线要穿过「下一层子节点」的子树，
+      // 因此当 guides[d+1] 为真、或 d 就是父级那一层时，才继续往下画。
+      if (d === depth - 1 || guides[d + 1]) h += '<i class="gd" style="left:' + (TPAD + d * TSTEP + 8) + 'px"></i>';
+    }
+    var open = o.exp === 'open';
+    h += '<span class="tg' + (open ? ' open' : '') + '"' + (o.tg ? ' data-tg="' + esc(o.tg) + '"' : '') + '>' +
+      (o.exp ? CHEV : '') + '</span>';
+    h += '<span class="ic ' + (o.iconCls || 'd') + '">' + (ICON_SVG[o.icon] || ICON_SVG.doc) + '</span>';
+    h += '<span class="nm">' + esc(o.name) + '</span>';
+    if (o.count !== undefined && o.count !== null && o.count !== '' && o.count !== 0) h += '<span class="ct">' + esc(o.count) + '</span>';
+    return '<div class="tn' + (o.on ? ' on' : '') + '" style="padding-left:' + pad + 'px"' + (o.attrs || '') + ' title="' +
+      esc(o.title === undefined ? o.name : o.title) + '">' + h + '</div>';
+  }
+  function toggleTree(k) {
+    if (!k) return;
+    if (k === 'root') S.secCol.root = !S.secCol.root;
+    else if (k.charAt(0) === 's') S.secCol[k] = !S.secCol[k];
+    else S.treeCol[k] = !S.treeCol[k];
+    renderTrees();
+  }
+  function selectUnit(idx) {
+    S.unit = idx; S.section = ''; S.picked = null; S.collapsed = {};
+    renderTrees(); renderGrid();
+  }
+  // 手机上选完单位 / 分部 / 分类后自动收起浮层，立即看到数据
+  function mobilePicked(id) {
+    if (!isNarrow()) return;
+    S.colFold[id === 'tree1' ? 't1' : 't2'] = true;
+    saveColFold(); syncColVis();
+  }
+  function bindTreeClicks() {
+    ['tree1', 'tree2'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('click', function (e) {
+        var t = e.target;
+        var tg = t.closest ? t.closest('.tg') : null;
+        var row = t.closest ? t.closest('.tn') : null;
+        if (tg && tg.getAttribute('data-tg')) { toggleTree(tg.getAttribute('data-tg')); return; }
+        if (!row) return;
+        if (row.hasAttribute('data-u')) { selectUnit(Number(row.getAttribute('data-u'))); mobilePicked(id); return; }
+        if (row.hasAttribute('data-s')) {
+          S.section = row.getAttribute('data-s');
+          S.collapsed['s' + S.section] = false; // 跳转后该分部显式展开，不会只剩一个没有内容的箭头
+          renderTrees(); renderGrid(); mobilePicked(id); return;
+        }
+        if (row.hasAttribute('data-q')) { S.qtItem = row.getAttribute('data-q'); renderTrees(); renderGrid(); mobilePicked(id); return; }
+        if (row.hasAttribute('data-h')) { S.hjCat = Number(row.getAttribute('data-h')); renderTrees(); renderGrid(); mobilePicked(id); return; }
+        var g = row.querySelector('.tg[data-tg]');
+        if (g) toggleTree(g.getAttribute('data-tg'));
+      });
+    });
+  }
+
+  function renderTrees() {
+    var d = S.data;
+    var h = treeHd('工程结构', d.counts.units, 't1');
+    var nodes = d.project.hierarchy, children = {};
+    nodes.forEach(function (n) { var k = String(n.pid); (children[k] = children[k] || []).push(n); });
+    function walk(pid, depth, guides) {
+      var arr = children[String(pid)] || [];
+      arr.forEach(function (n, i) {
+        var isUnit = n.type === 2, idx = -1;
+        if (isUnit) {
+          for (var j = 0; j < d.units.length; j++) if (String(d.units[j].file_id) === String(n.id)) { idx = j; break; }
+        }
+        var kids = isUnit ? [] : (children[String(n.id)] || []);
+        var key = 'h' + n.id, open = !S.treeCol[key];
+        h += treeRow({
+          depth: depth, guides: guides,
+          exp: kids.length ? (open ? 'open' : 'closed') : undefined, tg: kids.length ? key : '',
+          icon: isUnit ? 'house' : 'bld', iconCls: isUnit ? 'u' : 'k', name: n.name,
+          on: isUnit && idx === S.unit,
+          attrs: idx >= 0 ? ' data-u="' + idx + '"' : '',
+          title: n.name + (n.code ? ' · ' + n.code : '')
+        });
+        if (kids.length && open) walk(n.id, depth + 1, guides.concat([i < arr.length - 1]));
+      });
+    }
+    walk(null, 0, []);
+    $('tree1').innerHTML = h;
+
+    var show2 = S.tab === 'fbfx' || S.tab === 'qt' || S.tab === 'hj';
+    $('tree2').style.display = show2 ? '' : 'none';
+    syncColVis();
+    if (!show2) return;
+    var u = unit();
+    if (S.tab === 'qt') { renderOtherTree(u); return; }
+    if (S.tab === 'hj') { renderResCatTree(u); return; }
+
+    var qMode = u && (u.mode === 'quota' || (!((u.sections || []).length) && (u.norm_sections || []).length));
+    var secs = u ? ((qMode ? u.norm_sections : u.sections) || []) : [];
+    var byId = {}, billsBySec = {};
+    secs.forEach(function (s) { byId[s.id] = s; });
+    if (u && qMode) u.quota_items.forEach(function (q) {
+      if (q.namespace !== 'FBFX') return;
+      var sid = q.section_id === null || q.section_id === undefined ? 0 : q.section_id;
+      (billsBySec[sid] = billsBySec[sid] || []).push(q);
+    });
+    else if (u) u.bill_items.forEach(function (b) {
+      if (b.namespace !== 'FBFX') return;
+      var sid = b.section_id === null || b.section_id === undefined ? 0 : b.section_id;
+      (billsBySec[sid] = billsBySec[sid] || []).push(b);
+    });
+    function subtreeCount(id) {
+      var n = (billsBySec[id] || []).length;
+      secs.forEach(function (s) {
+        if (String(s.path || '').indexOf(String(byId[id] ? byId[id].path : '') + '\\') === 0 && s.id !== id) n += (billsBySec[s.id] || []).length;
+      });
+      return n;
+    }
+    var total = u ? (qMode ? u.quota_items.filter(function (q) { return q.namespace === 'FBFX'; })
+      : u.bill_items.filter(function (b) { return b.namespace === 'FBFX'; })).length : 0;
+    var h2 = treeHd('分部 / 专业', total, 't2');
+    var childMap = {};
+    secs.forEach(function (s) {
+      var k = String(s.pid === null || s.pid === undefined ? -1 : s.pid);
+      (childMap[k] = childMap[k] || []).push(s);
+    });
+    var rootOpen = !S.secCol.root;
+    h2 += treeRow({
+      depth: 0, guides: [], exp: secs.length ? (rootOpen ? 'open' : 'closed') : undefined,
+      tg: secs.length ? 'root' : '', icon: 'list', iconCls: 's',
+      name: '全部分部分项', count: total, on: S.section === '',
+      attrs: ' data-s=""', title: '全部分部分项'
+    });
+    function walkSec(pid, depth, guides) {
+      var arr = childMap[String(pid)] || [];
+      arr.forEach(function (s, i) {
+        if (s.id === 0 && pid === -1) return; // 根节点另作“全部分部分项”
+        var kids = childMap[String(s.id)] || [], key = 's' + s.id, open = !S.secCol[key];
+        h2 += treeRow({
+          depth: depth, guides: guides,
+          exp: kids.length ? (open ? 'open' : 'closed') : undefined, tg: kids.length ? key : '',
+          icon: 'folder', iconCls: 's', name: s.name, count: subtreeCount(s.id) || '',
+          on: S.section === String(s.id), attrs: ' data-s="' + esc(s.id) + '"', title: s.name
+        });
+        if (kids.length && open) walkSec(s.id, depth + 1, guides.concat([i < arr.length - 1]));
+      });
+    }
+    if (rootOpen) walkSec(0, 1, [false]);
+    $('tree2').innerHTML = h2;
+  }
+
+  // 其他项目树：OtherItemTitle 分组 + OtherItem 明细（按原生分类）
+  function renderOtherTree(u) {
+    var titles = u ? (u.other_titles || []) : [], items = u ? (u.other_items || []) : [];
+    var h = treeHd('其他项目', items.length, 't2');
+    h += treeRow({ depth: 0, guides: [], icon: 'list', iconCls: 's', name: '全部', count: items.length,
+      on: S.qtItem === '', attrs: ' data-q=""', title: '全部' });
+    var childMap = {};
+    titles.forEach(function (t) {
+      var k = String(t.pid === null || t.pid === undefined ? -1 : t.pid);
+      (childMap[k] = childMap[k] || []).push(t);
+    });
+    function walk(pid, depth, guides) {
+      var arr = childMap[String(pid)] || [];
+      arr.forEach(function (t, i) {
+        var more = i < arr.length - 1;
+        var kids = items.filter(function (it) { return String(it.title_id) === String(t.id); });
+        h += treeRow({ depth: depth, guides: guides, icon: 'folder', iconCls: 's', name: t.name,
+          count: kids.length || '', on: S.qtItem === 't' + t.id, attrs: ' data-q="t' + esc(t.id) + '"', title: t.name });
+        items.forEach(function (it) {
+          if (String(it.title_id) !== String(t.id)) return;
+          h += treeRow({ depth: depth + 1, guides: guides.concat([more]), icon: 'doc', iconCls: 'd', name: it.name,
+            on: S.qtItem === 'i' + it.id, attrs: ' data-q="i' + esc(it.id) + '"', title: it.name });
+        });
+        walk(t.id, depth + 1, guides.concat([more]));
+      });
+    }
+    walk(-1, 1, [false]);
+    // 无标题归属的明细
+    items.forEach(function (it) {
+      if (titles.some(function (t) { return String(t.id) === String(it.title_id); })) return;
+      h += treeRow({ depth: 1, guides: [false], icon: 'doc', iconCls: 'd', name: it.name,
+        on: S.qtItem === 'i' + it.id, attrs: ' data-q="i' + esc(it.id) + '"', title: it.name });
+    });
+    $('tree2').innerHTML = h;
+  }
+
+  // 人材机汇总：只保留 人工表/材料表/机械表/设备表/主材表 五张原生表
+  var RES_TABLES = [
+    { id: 1, name: '人工表', cost: 1 },
+    { id: 2, name: '材料表', cost: 2 },
+    { id: 3, name: '机械表', cost: 3 },
+    { id: 4, name: '设备表', cost: 4 },
+    { id: 5, name: '主材表', cost: 5 }
+  ];
+  function resTableOf(c) {
+    if (!c) return null;
+    for (var i = 0; i < RES_TABLES.length; i++) if (String(RES_TABLES[i].id) === String(c.id)) return RES_TABLES[i];
+    return null;
+  }
+  function resInTable(tbl, r) { return Number(r.cost_type) === tbl.cost; }
+  function renderResCatTree(u) {
+    var cats = u ? (u.resource_categories || []) : [];
+    var all = u ? u.resources.length : 0;
+    var h = treeHd('人材机分类', all, 't2');
+    h += treeRow({ depth: 0, guides: [], icon: 'list', iconCls: 's', name: '所有人材机', count: all,
+      on: S.hjCat === -1, attrs: ' data-h="-1"', title: '所有人材机' });
+    RES_TABLES.forEach(function (t, i) {
+      var c = cats.filter(function (x) { return String(x.id) === String(t.id); })[0];
+      var n = u ? u.resources.filter(function (r) { return resInTable(t, r); }).length : 0;
+      h += treeRow({ depth: 1, guides: [false], icon: 'doc', iconCls: 'd',
+        name: c && c.name ? c.name : t.name, count: n,
+        on: String(S.hjCat) === String(t.id), attrs: ' data-h="' + t.id + '"', title: t.name });
+    });
+    $('tree2').innerHTML = h;
+  }
+  function catMatch(c, r) {
+    if (!c) return true;
+    if (c.cost_types && c.cost_types.length && c.cost_types.indexOf(Number(r.cost_type)) < 0) return false;
+    if (c.mix_types && c.mix_types.length && c.mix_types.indexOf(Number(r.swc_id)) < 0) return false;
+    if (c.supply_types && c.supply_types.length && c.supply_types.indexOf(Number(r.supply_type)) < 0) return false;
+    return true;
+  }
+
+  function tableHead(cols) {
+    var h = '<thead><tr>';
+    cols.forEach(function (c) { h += '<th class="' + (c[2] === 'n' ? 'num' : '') + '">' + esc(c[0]) + '</th>'; });
+    return h + '</tr></thead>';
+  }
+
+  // 按原生层级展开：整个项目 → 一/二/三/四级分部 → 清单 → 定额 → 主材
+  // 定额模式（无清单）用 NormItemTitle 作分部，定额行直接挂在分部下
+  function buildFbfx() {
+    var u = unit(), out = [];
+    if (!u) return out;
+    var quotaMode = u.mode === 'quota' || (!((u.sections || []).length) && (u.norm_sections || []).length);
+    var secs = (quotaMode ? u.norm_sections : u.sections) || [], map = {};
+    secs.forEach(function (s) { map[s.id] = s; });
+    var qBy = {}, rBy = {}, uBy = {};
+    u.quota_items.forEach(function (q) { (qBy[q.parent_id] = qBy[q.parent_id] || []).push(q); });
+    u.resources.forEach(function (r) { rBy[r.id] = r; });
+    u.resource_usage.forEach(function (x) { (uBy[x.norm_id] = uBy[x.norm_id] || []).push(x); });
+    // 层级不再裁剪数据：整棵行树都建出来，由 fbxHidden() 按当前层级 + 折叠状态决定显隐
+    var filterId = S.section === '' ? null : Number(S.section), allowed = null;
+    if (filterId !== null) {
+      allowed = {};
+      var fpath = map[filterId] ? String(map[filterId].path || '') : '';
+      secs.forEach(function (s) {
+        if (s.id === filterId || (fpath && String(s.path || '').indexOf(fpath + '\\') === 0)) allowed[s.id] = 1;
+      });
+    }
+    var ql = S.q ? S.q.toLowerCase() : '';
+    function has(v) { return ql && String(v === null || v === undefined ? '' : v).toLowerCase().indexOf(ql) >= 0; }
+    function billText(b) { return String(b.code || '') + ' ' + String(b.name || '') + ' ' + String(b.description || ''); }
+    function quotaText(q) { return String(q.code || '') + ' ' + String(q.name || ''); }
+    function matText(r) { return String(r.code || '') + ' ' + String(r.name || '') + ' ' + String(r.spec || ''); }
+    function matsOf(q) {
+      var a = [];
+      (uBy[q.id] || []).forEach(function (x) {
+        var r = rBy[x.resource_id] || {};
+        if (Number(r.cost_type) === 5) a.push({ x: x, r: r }); // 5 = 主材
+      });
+      return a;
+    }
+    // 全量建行：折叠只影响显示，不再重新构建整张表（点击箭头才能瞬间响应）
+    function emitSection(s, depth, parents) {
+      if (allowed && !allowed[s.id]) return;
+      var key = 's' + s.id;
+      out.push({ kind: 'section', row: s, depth: depth, code: depth === 0 ? '' : 'B' + depth, key: key, parents: parents });
+      var mine = parents.concat([key]);
+      if (depth < 12) secs.forEach(function (child) { if (child.pid === s.id) emitSection(child, depth + 1, mine); });
+      if (quotaMode) {
+        u.quota_items.forEach(function (q) {
+          if (q.namespace !== 'FBFX') return;
+          var qsid = q.section_id === null || q.section_id === undefined ? 0 : q.section_id;
+          if (String(qsid) !== String(s.id)) return;
+          var ms = matsOf(q), qh = ql && has(quotaText(q)), mh = false;
+          ms.forEach(function (m) { if (has(matText(m.r))) mh = true; });
+          if (ql && !qh && !mh) return;
+          var qkey = 'q' + q.id;
+          out.push({ kind: 'quota', row: q, bill: null, flat: true, key: qkey, parents: mine });
+          var qmine = mine.concat([qkey]);
+          ms.forEach(function (m) {
+            if (ql && !qh && !has(matText(m.r))) return;
+            out.push({ kind: 'material', row: m.x, res: m.r, quota: q, key: 'm' + m.x.id, parents: qmine });
+          });
+        });
+        return;
+      }
+      u.bill_items.forEach(function (b) {
+        if (b.namespace !== 'FBFX') return; // 单价措施单列在“措施项目”页签
+        var sid = b.section_id === null || b.section_id === undefined ? 0 : b.section_id;
+        if (sid !== s.id) return;
+        var billHit = !ql || has(billText(b)), quotaHit = false, qList = [];
+        (qBy[b.id] || []).forEach(function (q) {
+          var ms = matsOf(q), qh = ql && has(quotaText(q)), mh = false;
+          ms.forEach(function (m) { if (has(matText(m.r))) mh = true; });
+          if (qh || mh) quotaHit = true;
+          qList.push({ q: q, ms: ms, qh: qh, mh: mh });
+        });
+        if (ql && !billHit && !quotaHit) return;
+        var bkey = 'b' + b.id, bmine = mine.concat([bkey]);
+        out.push({ kind: 'bill', row: b, key: bkey, parents: mine });
+        qList.forEach(function (it) {
+          if (ql && !billHit && !it.qh && !it.mh) return;
+          var qkey = 'q' + it.q.id;
+          out.push({ kind: 'quota', row: it.q, bill: b, key: qkey, parents: bmine });
+          it.ms.forEach(function (m) {
+            if (ql && !billHit && !it.qh && !has(matText(m.r))) return;
+            out.push({ kind: 'material', row: m.x, res: m.r, quota: it.q, key: 'm' + m.x.id, parents: bmine.concat([qkey]) });
+          });
+        });
+      });
+    }
+    var root = null;
+    secs.forEach(function (s) {
+      if (s.pid === null || s.pid === undefined || s.id === 0) { if (!root || s.id === 0) root = s; }
+    });
+    var startNode = root, startDepth = 0;
+    if (filterId !== null && map[filterId]) {
+      startNode = map[filterId];
+      startDepth = 1;
+      var cur = startNode, guard = 0;
+      while (cur && cur.pid !== null && cur.pid !== undefined && cur.pid !== 0 && guard++ < 20) {
+        startDepth++; cur = map[cur.pid];
+      }
+    }
+    if (startNode) emitSection(startNode, startDepth, []);
+    if (!out.length) { // 无原生分部表时回退
+      if (quotaMode) {
+        u.quota_items.forEach(function (q) {
+          if (q.namespace !== 'FBFX') return;
+          if (ql && !has(quotaText(q))) return;
+          out.push({ kind: 'quota', row: q, bill: null, flat: true, key: 'q' + q.id, parents: [] });
+        });
+      } else u.bill_items.forEach(function (b) {
+        if (b.namespace !== 'FBFX') return;
+        if (ql && !has(billText(b))) return;
+        out.push({ kind: 'bill', row: b, key: 'b' + b.id, parents: [] });
+      });
+    }
+    // 序号只给清单行；定额模式（无清单）退化为给顶层定额行；判定有无子行（决定是否画箭头）
+    var billNo = 0;
+    out.forEach(function (r, i) {
+      if (r.kind === 'bill') r.no = ++billNo;
+      var nxt = out[i + 1];
+      r.hasKids = !!(nxt && nxt.key && nxt.parents.indexOf(r.key) >= 0);
+    });
+    if (!billNo) {
+      var qNo = 0;
+      out.forEach(function (r) { if (r.kind === 'quota' && r.flat) r.no = ++qNo; });
+    }
+    return out;
+  }
+
+  /* 分部分项：折叠只做显示/隐藏，箭头点击即时生效，不重建表格 */
+  var FBX = { rows: [], trs: [], byKey: {}, kidsVis: {} };
+  function lvCap() { return LVCAP[S.level] || LVCAP.all; }
+  function rankOf(k) { return k === 'bill' ? 1 : k === 'quota' ? 2 : 3; }
+  // 行本身是否超出当前层级（仍可能因为上一级被手动展开而露出）
+  function lvHidden(r) {
+    // 顶层行（无分部回退、跳转后的根分部）不受层级限制
+    if (!r.parents || !r.parents.length) return false;
+    var c = lvCap();
+    return r.kind === 'section' ? r.depth > c.sec : rankOf(r.kind) > c.row;
+  }
+  function fbxHidden(r) {
+    var p = r.parents || [], i;
+    for (i = 0; i < p.length; i++) if (S.collapsed[p[i]] === true) return true;
+    if (!lvHidden(r)) return false;
+    // 超出层级的行：只有当它的上一级节点被手动展开时才显示（展开一层看一层）
+    var pk = p.length ? p[p.length - 1] : '';
+    return !(pk && S.collapsed[pk] === false);
+  }
+  // 箭头开合：显式折叠/展开优先，否则取决于「子行是否直接可见」（层级折叠的子行箭头朝右）
+  function caretOpen(r) {
+    var st = S.collapsed[r.key];
+    if (st !== undefined) return !st;
+    return !!(FBX.kidsVis && FBX.kidsVis[r.key]);
+  }
+  function refreshFbx() {
+    for (var i = 0; i < FBX.rows.length; i++) {
+      var r = FBX.rows[i], tr = FBX.trs[i];
+      if (!tr) continue;
+      tr.classList.toggle('hide', fbxHidden(r));
+      if (r.hasKids) {
+        var w = tr.querySelector('.tw[data-exp]');
+        if (w) w.innerHTML = caretOpen(r) ? CARET_OPEN : CARET_CLOSED;
+      }
+    }
+  }
+  function paintPicked() {
+    var trs = $('grid').querySelectorAll('tr[data-k]');
+    for (var i = 0; i < trs.length; i++) {
+      if (trs[i].getAttribute('data-k') === S.selKey && S.selKey) trs[i].classList.add('picked');
+      else trs[i].classList.remove('picked');
+    }
+  }
+
+  // 选中清单 / 定额 / 主材后统一刷新工料窗口
+  function showDetail(bill, quota) {
+    S.pickBill = bill || null;
+    S.picked = quota || null;
+    if (S.detailOn && S.tab === 'fbfx') renderDetail();
+  }
+  function quotasOfBill(bill) {
+    var u = unit(), out = [];
+    if (!u || !bill) return out;
+    u.quota_items.forEach(function (q) {
+      if (q.namespace !== 'FBFX') return;
+      if (String(q.parent_id) === String(bill.id)) out.push(q);
+    });
+    return out;
+  }
+  function usageCount(q) {
+    var u = unit(), n = 0;
+    if (!u || !q) return 0;
+    u.resource_usage.forEach(function (x) { if (String(x.norm_id) === String(q.id)) n++; });
+    return n;
+  }
+
+  // 工料显示窗口：显/隐由标题栏按钮控制，切换页签时自动收起
+  function syncDetail() {
+    var on = !!(S.data && S.detailOn && S.tab === 'fbfx');
+    if ($('detail')) $('detail').style.display = on ? '' : 'none';
+    if ($('splitter')) $('splitter').style.display = on ? '' : 'none';
+    if ($('detailBtn')) {
+      $('detailBtn').classList.toggle('on', !!S.detailOn);
+      $('detailBtn').setAttribute('aria-pressed', S.detailOn ? 'true' : 'false');
+    }
+  }
+  function toggleDetail() {
+    S.detailOn = !S.detailOn;
+    try { localStorage.setItem('gbqDetailOn', S.detailOn ? '1' : '0'); } catch (e) {}
+    syncDetail();
+    if (S.detailOn && S.tab === 'fbfx' && (S.picked || S.pickBill)) renderDetail();
+  }
+
+  // 展开 / 折叠一个节点：展开 → 折叠；折叠（含层级默认折叠）→ 显式展开，所以手动一定能展开
+  function toggleNode(key, item) {
+    var it = item || FBX.byKey[key];
+    S.collapsed[key] = it ? caretOpen(it) : !S.collapsed[key];
+    refreshFbx();
+  }
+
+  // 表格点击统一委托：箭头最优先（点 SVG 描边也能命中），单击即生效
+  function onGridClick(e) {
+    var t = e.target, tw = t && t.closest ? t.closest('.tw') : null;
+    if (tw && tw.getAttribute('data-exp') !== null) {
+      var k = tw.getAttribute('data-exp');
+      toggleNode(k, FBX.byKey[k]);
+      return;
+    }
+    if (S.tab !== 'fbfx') return;
+    var tr = t && t.closest ? t.closest('tr[data-i]') : null;
+    if (!tr) return;
+    var item = FBX.rows[Number(tr.getAttribute('data-i'))];
+    if (!item) return;
+    // 数据区点分部行只做展开 / 折叠（不做筛选，其他分支的数据不会被隐藏）
+    if (item.kind === 'section') { if (item.hasKids) toggleNode(item.key, item); return; }
+    if (item.kind === 'bill') { showDetail(item.row, null); S.selKey = 'b' + item.row.id; paintPicked(); return; }
+    if (item.kind === 'quota') { showDetail(item.bill || null, item.row); S.selKey = 'q' + item.row.id; paintPicked(); return; }
+    if (item.kind === 'material' && item.quota) { showDetail(item.bill || null, item.quota); S.selKey = 'm' + item.row.id; paintPicked(); }
+  }
+
+  function renderFbfx() {
+    var cols = [
+      ['序号', 'no'], ['编码', 'code'], ['类别', 'cat'], ['名称', 'name'], ['项目特征', 'feature'],
+      ['单位', 'unit'], ['工程量表达式', 'expr'],
+      ['含量', 'ratio'], ['工程量', 'qty', 'n'], ['单价', 'price', 'n'], ['合价', 'amount', 'n']
+    ];
+    var rows = buildFbfx();
+    // 预判每个节点是否存在「当前层级下直接可见」的子行：决定箭头朝下还是朝右
+    FBX.rows = rows;
+    FBX.kidsVis = {};
+    rows.forEach(function (r) {
+      if (lvHidden(r)) return;
+      var p = r.parents || [];
+      if (p.length) FBX.kidsVis[p[p.length - 1]] = true;
+    });
+    var widths = [36, 112, 40, 190, 214, 48, 92, 58, 82, 82, 92];
+    var h = '<table><colgroup>' + widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join('') + '</colgroup>' +
+      tableHead(cols) + '<tbody>';
+    rows.forEach(function (r, i) {
+      var k = r.kind, b = r.row;
+      // 只有真的有子行才给箭头（含被当前层级折叠起来的子行），否则留等宽占位保持对齐
+      var tw = r.hasKids
+        ? '<span class="tw" data-exp="' + r.key + '">' + (caretOpen(r) ? CARET_OPEN : CARET_CLOSED) + '</span>'
+        : '<span class="tw ph"></span>';
+      var hide = fbxHidden(r) ? ' hide' : '';
+      if (k === 'section') {
+        h += '<tr class="section sec' + r.depth + hide + '" data-i="' + i + '">' +
+          '<td class="seq"></td><td title="' + esc(r.code) + '">' + tw + esc(r.code) + '</td>' +
+          cell('部', 'cat') + cell(b.name, 'secname', b.name) +
+          cell('') + cell('') + cell('') + cell('') + cell('') + cell('') + cell('') + '</tr>';
+        return;
+      }
+      var ind = ''; // 清单 / 定额 / 主材编码与名称一律左对齐，不做分级缩进
+      var code = k === 'material' ? (r.res.code || r.row.resource_code) : b.code;
+      var cat = k === 'bill' ? '项' : k === 'quota' ? '定' : '主';
+      var name = k === 'material' ? (r.res.name || r.row.resource_name) : b.name;
+      var feat = k === 'bill' ? b.description : k === 'material' ? (r.res.spec || '') : '';
+      var unitName = k === 'material' ? (r.res.unit || r.row.resource_unit) : b.unit;
+      var expr = (b.quantity_expression && b.quantity_expression.expression) || '';
+      var ratio = k === 'material' ? r.row.usage : '';
+      var qty = k === 'material' ? r.row.qty : b.qty;
+      var price = k === 'material' ? r.res.market_rate : b.price;
+      var amount = k === 'material' ? product(r.row.qty, r.res.market_rate) : b.amount;
+      var selKey = k === 'bill' ? 'b' + b.id : k === 'quota' ? 'q' + b.id : k === 'material' ? 'm' + r.row.id : '';
+      h += '<tr class="' + k + hide + (selKey && S.selKey === selKey ? ' picked' : '') + '" data-i="' + i + '"' +
+        (selKey ? ' data-k="' + esc(selKey) + '"' : '') + '>' +
+        '<td class="seq">' + (r.no || '') + '</td>' +
+        '<td class="' + ind + '" title="' + esc(code) + '"' + (match(code) ? ' style="background:#fff3c4"' : '') + '>' + tw + esc(code || '') + '</td>' +
+        cell(cat, 'cat') + cell(name, ind, name) +
+        cell(feat, 'feature', feat) + cell(unitName) + cell(expr) + cell(ratio) +
+        num(qty) + num(price) + num(amount) + '</tr>';
+    });
+    h += '</tbody></table>';
+    $('grid').innerHTML = h;
+    FBX.rows = rows;
+    FBX.trs = $('grid').querySelectorAll('tbody tr[data-i]');
+    FBX.byKey = {};
+    rows.forEach(function (r) { if (r.hasKids) FBX.byKey[r.key] = r; });
+    syncDetail();
+    if (S.detailOn) renderDetail();
+  }
+
+  function product(a, b) {
+    var x = Number(a), y = Number(b);
+    return isFinite(x) && isFinite(y) ? (x * y).toFixed(2) : '';
+  }
+  function kindOf(res) {
+    if (Number(res.cost_type) === 5) return '主';
+    var code = String(res.code || '');
+    if (code.slice(0, 2) === '00') return '人';
+    if (/机|机械|设备/.test(String(res.name || ''))) return '机';
+    return '材';
+  }
+  function renderDetail() {
+    var u = unit();
+    if (!u) return;
+    var bill = S.pickBill || null, picked = S.picked || null;
+    var quotas = bill ? quotasOfBill(bill) : (picked ? [picked] : []);
+    var active = picked || quotas[0] || null;
+
+    // 一个清单多个定额时，标题栏右侧给出可切换的定额标签
+    var tabs = '';
+    if (quotas.length > 1) {
+      quotas.forEach(function (q) {
+        tabs += '<button class="dq' + (q === active ? ' on' : '') + '" data-q="' + esc(q.id) + '" title="' +
+          esc((q.code || '') + ' ' + (q.name || '')) + '"><span class="t">' + esc(q.code || '') + ' ' +
+          esc(q.name || '') + '</span><span class="n">' + usageCount(q) + '</span></button>';
+      });
+    }
+    var tb = $('detailTabs');
+    if (tb) {
+      tb.innerHTML = tabs;
+      tb.style.display = tabs ? '' : 'none';
+      tb.onclick = function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('.dq') : null;
+        if (!b) return;
+        var id = b.getAttribute('data-q');
+        var hit = quotas.filter(function (q) { return String(q.id) === String(id); })[0];
+        if (!hit) return;
+        S.picked = hit; S.selKey = 'q' + hit.id; paintPicked(); renderDetail();
+      };
+    }
+    if ($('detailHint')) {
+      $('detailHint').textContent = bill
+        ? '清单 ' + (bill.code || '') + ' · ' + quotas.length + ' 个定额'
+        : '点击清单 / 定额行查看人材机组成';
+    }
+
+    if (!bill && !active) {
+      $('detailBody').innerHTML = '<div class="empty">点击清单行或定额行，在此显示人材机明细</div>';
+      $('detailTitle').textContent = '工料显示';
+      return;
+    }
+    if (bill && !quotas.length) {
+      $('detailBody').innerHTML = '<div class="empty">该清单下没有定额子目</div>';
+      $('detailTitle').textContent = '工料显示 — 清单 ' + (bill.code || '') + ' ' + (bill.name || '');
+      return;
+    }
+
+    var resMap = {}, usages = [];
+    u.resources.forEach(function (r) { resMap[r.id] = r; });
+    u.resource_usage.forEach(function (x) { if (String(x.norm_id) === String(active.id)) usages.push(x); });
+    // 项目级资源兜底
+    S.data.bid_resources.forEach(function (r) { resMap['bid_' + r.id] = r; });
+    var cols = ['编码', '类别', '名称', '规格及型号', '单位', '特征率', '含量', '数量', '定额价', '市场价', '合价', '是否暂估', '锁定数量', '是否计价', '原始含量'];
+    var widths = [85, 38, 130, 110, 48, 48, 52, 66, 66, 66, 82, 58, 58, 58, 58];
+    var h = '<table><colgroup>' + widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join('') + '</colgroup>' +
+      tableHead(cols.map(function (c) { return [c, '']; })) + '<tbody>';
+    usages.forEach(function (x) {
+      var r = resMap[x.resource_id] || {};
+      var isMain = Number(r.cost_type) === 5;
+      h += '<tr' + (isMain ? ' class="material"' : '') + '>' + cell(r.code) + cell(kindOf(r), 'cat') + cell(r.name) + cell(r.spec) + cell(r.unit) + cell('') +
+        cell(x.usage) + cell(x.qty) + cell(r.budget_rate) + cell(r.market_rate) + cell(product(x.qty, r.market_rate)) +
+        cell('') + cell('') + cell(r.is_referred ? '是' : '') + cell(x.usage) + '</tr>';
+    });
+    h += '</tbody></table>';
+    $('detailBody').innerHTML = h;
+    var ttl = '工料显示 — 定额 ' + (active.code || '') + ' ' + (active.name || '') + '（' + usages.length + ' 条）';
+    $('detailTitle').textContent = ttl;
+    $('detailTitle').title = ttl;
+  }
+
+  function simpleGrid(cols, rows) {
+    var h = '<table>' + tableHead(cols) + '<tbody>';
+    rows.forEach(function (r) {
+      h += '<tr>';
+      cols.forEach(function (c) {
+        var v = r[c[1]];
+        h += c[2] === 'n' ? num(v) : cell(v);
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table>';
+    $('grid').innerHTML = h;
+    syncDetail();
+  }
+  function filtered(rows, keys) {
+    if (!S.q) return rows;
+    var q = S.q.toLowerCase();
+    return rows.filter(function (r) {
+      return keys.some(function (k) { return String(r[k] === null || r[k] === undefined ? '' : r[k]).toLowerCase().indexOf(q) >= 0; });
+    });
+  }
+
+  // 造价分析：按参考图的多级造价汇总表 + 三材汇总总表
+  function renderCost() {
+    var d = S.data, total = Number(d.project.amount) || 0;
+    var nodes = d.project.hierarchy || [], kids = {};
+    nodes.forEach(function (n) {
+      var k = String(n.pid === null || n.pid === undefined ? -1 : n.pid);
+      (kids[k] = kids[k] || []).push(n);
+    });
+    var unitByFid = {};
+    d.units.forEach(function (u) { unitByFid[u.file_id] = u; });
+    function feeSum(u, re) {
+      if (!u) return 0;
+      var s = 0;
+      u.fees.forEach(function (f) { if (re.test(String(f.name || ''))) s += Number(f.amount || 0); });
+      return s;
+    }
+    function feesOf(n, memo) {
+      if (memo[n.id]) return memo[n.id];
+      var f = { fbfx: 0, cs: 0, aqw: 0, other: 0, gui: 0, tax: 0 }, child = kids[String(n.id)] || [];
+      if (child.length) {
+        child.forEach(function (c) {
+          var x = feesOf(c, memo);
+          Object.keys(f).forEach(function (k) { f[k] += x[k]; });
+        });
+      } else {
+        var u = unitByFid[n.id];
+        if (u) {
+          f.fbfx = feeSum(u, /^分部分项工程$/);
+          f.cs = feeSum(u, /^措施项目$/);
+          f.aqw = feeSum(u, /安全文明施工费/);
+          f.other = feeSum(u, /^其他项目$/);
+          f.gui = feeSum(u, /^规费$/);
+          f.tax = feeSum(u, /^增值税$/);
+        }
+      }
+      memo[n.id] = f;
+      return f;
+    }
+    var memo = {}, widths = [40, 176, 100, 168, 94, 118, 90, 82, 78, 80, 90, 92, 112];
+    var h = '<div class="cost-wrap"><table class="cost"><colgroup>' +
+      widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join('') +
+      '</colgroup><thead><tr>' +
+      '<th rowspan="2">序号</th><th rowspan="2">名称</th><th rowspan="2">金额</th>' +
+      '<th rowspan="2" class="evalb">评标报价<br>（不含规费、税金、安全文明费、<br>暂列金额与专业工程暂估价）</th>' +
+      '<th colspan="1">分部分项</th><th colspan="2">措施项目</th><th colspan="1">其他项目</th>' +
+      '<th rowspan="2">规费</th><th rowspan="2">增值税</th><th rowspan="2">占造价比例(%)</th>' +
+      '<th rowspan="2">工程规模<br>(m2或m)</th><th rowspan="2">单位造价<br>(元/m2或元/m)</th></tr><tr>' +
+      '<th>分部分项工程费</th><th>措施费(不含安全文明措施费)</th><th>措施项目费</th><th>其他项目费</th>' +
+      '</tr></thead><tbody>';
+    // 合计取项目根节点（父节点金额已含子节点，不能逐行累加）
+    var rootNode = null;
+    nodes.forEach(function (n) { if (n.type === 0 && (n.pid === null || n.pid === undefined)) rootNode = n; });
+    var rf = rootNode ? feesOf(rootNode, memo) : { fbfx: 0, cs: 0, aqw: 0, other: 0, gui: 0, tax: 0 };
+    var tot = { amount: total, evalBid: total - rf.gui - rf.tax - rf.aqw, fbfx: rf.fbfx,
+      csNo: rf.cs - rf.aqw, cs: rf.cs, other: rf.other, gui: rf.gui, tax: rf.tax };
+    function walk(n, depth, seq) {
+      var f = feesOf(n, memo), amt = Number(n.amount || 0);
+      var evalBid = amt - f.gui - f.tax - f.aqw;
+      var child = kids[String(n.id)] || [];
+      var caret = child.length ? '<span class="tw" data-cost="' + n.id + '">' + (S.costCollapsed[n.id] ? CARET_CLOSED : CARET_OPEN) + '</span>' : '';
+      h += '<tr class="cost-row"><td class="seq">' + caret + (depth ? '<span class="ord">' + seq + '</span>' : '') + '</td>' +
+        '<td class="nm" style="padding-left:' + (6 + depth * 16) + 'px">' + esc(n.name) + '</td>' +
+        '<td class="num">' + money(amt) + '</td><td class="num evalb">' + money(evalBid) + '</td>' +
+        '<td class="num">' + money(f.fbfx) + '</td><td class="num">' + money(f.cs - f.aqw) + '</td>' +
+        '<td class="num">' + money(f.cs) + '</td><td class="num">' + money(f.other) + '</td>' +
+        '<td class="num">' + money(f.gui) + '</td><td class="num">' + money(f.tax) + '</td>' +
+        '<td class="num">' + (total ? (amt / total * 100).toFixed(2) : '0.00') + '</td>' +
+        '<td class="num">—</td><td class="num">—</td></tr>';
+      if (!S.costCollapsed[n.id]) child.forEach(function (c, i) {
+        walk(c, depth + 1, depth === 0 ? String(i + 1) : seq + '.' + (i + 1));
+      });
+    }
+    // 顶层行：常规是项目根（pid=0 的子节点）；单工程另存时根节点 pid 为空，需要按根 id 再取一层
+    var top = kids['0'] || [];
+    if (!top.length) {
+      var rootN = nodes.filter(function (n) { return n.pid === null || n.pid === undefined; })[0];
+      if (rootN) top = kids[String(rootN.id)] || [rootN];
+    }
+    top.forEach(function (r, i) { if (r.type !== 0) walk(r, 0, String(i + 1)); });
+    h += '<tr class="total"><td></td><td class="nm">合计</td><td class="num">' + money(tot.amount) + '</td>' +
+      '<td class="num evalb">' + money(tot.evalBid) + '</td><td class="num">' + money(tot.fbfx) + '</td>' +
+      '<td class="num">' + money(tot.csNo) + '</td><td class="num">' + money(tot.cs) + '</td>' +
+      '<td class="num">' + money(tot.other) + '</td><td class="num">' + money(tot.gui) + '</td>' +
+      '<td class="num">' + money(tot.tax) + '</td><td class="num">100.00</td><td class="num">—</td><td class="num">—</td></tr>';
+    h += '</tbody></table></div>';
+    var steel = 0, cement = 0, wood = 0;
+    d.units.forEach(function (u) {
+      u.resources.forEach(function (r) {
+        var nm = String(r.name || ''), un = String(r.unit || ''), q = Number(r.qty || 0);
+        if (/钢筋|螺纹钢/.test(nm)) steel += (un === 't' ? q : q / 1000);
+        else if (nm === '水泥') cement += (un === 't' ? q : q / 1000);
+        else if (/木材|木方/.test(nm)) wood += q;
+      });
+    });
+    h += '<div class="cost-3cai"><div class="cost-3cai-hd">三材汇总总表</div>' +
+      '<table><thead><tr><th>序号</th><th>材料</th><th>名称</th><th>单位</th><th>数量</th></tr></thead><tbody>' +
+      '<tr><td>1</td><td>钢材</td><td>钢筋</td><td>t</td><td class="num">' + money(steel) + '</td></tr>' +
+      '<tr><td>2</td><td>水泥</td><td>水泥</td><td>t</td><td class="num">' + money(cement) + '</td></tr>' +
+      '<tr><td>3</td><td>木材</td><td>木材</td><td>m3</td><td class="num">' + money(wood) + '</td></tr>' +
+      '</tbody></table><div class="hint">三材按各单位工程资源汇总，钢筋/水泥由 kg 折算为 t；工程规模与原文件图纸信息关联，此处留空。</div></div>';
+    $('grid').innerHTML = h;
+    var ct = $('grid').querySelectorAll('[data-cost]');
+    for (var i = 0; i < ct.length; i++) (function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        var id = Number(el.getAttribute('data-cost'));
+        S.costCollapsed[id] = !S.costCollapsed[id];
+        renderCost();
+      };
+    })(ct[i]);
+  }
+
+  function renderOverview(kind) {
+    var d = S.data, m = d.metadata, ck = d.checks;
+    if (kind === 'cost') {
+      renderCost();
+    } else {
+      var rows = d.project.hierarchy.map(function (n) {
+        return { id: n.id, pid: n.pid === null ? '' : n.pid, type: n.type, name: n.name, code: n.code, amount: n.amount };
+      });
+      var cols = [['节点ID', 'id'], ['上级ID', 'pid'], ['类型', 'type'], ['名称', 'name'], ['编码', 'code'], ['保存金额', 'amount', 'n']];
+      simpleGrid(cols, filtered(rows, ['name', 'code']));
+      var card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = '<div class="kv"><div>版本：<b>' + esc(m.Version || '') + ' ' + esc(m.SP || '') + '</b></div>' +
+        '<div>地区：<b>' + esc(m.Region || '') + '</b></div><div>文件类型：<b>' + esc(m.GBQFileType || '') + '</b></div>' +
+        '<div>描述：<b>' + esc(m.Description || '') + '</b></div></div>';
+      $('grid').insertBefore(card, $('grid').firstChild);
+    }
+  }
+
+  // 措施项目：总价措施费 / 单价措施费两级，单价措施下可展开定额
+  function renderCsxm() {
+    var u = unit(), ESTI = { 1: '计算公式组价', 2: '可计量清单', 5: '子项组合组价' };
+    var qBy = {};
+    if (u) u.quota_items.forEach(function (q) {
+      if (q.namespace === 'CSXM') (qBy[q.parent_id] = qBy[q.parent_id] || []).push(q);
+    });
+    var cols = ['序号', '类别', '名称', '单位', '工程量', '组价方式', '计算基数', '费率(%)', '综合单价', '合价'];
+    var widths = [72, 44, 200, 62, 72, 100, 156, 68, 88, 92];
+    function td(v, cls) { return '<td class="' + (cls || '') + '">' + esc(v === null || v === undefined ? '' : v) + '</td>'; }
+    function nd(v) { return '<td class="num">' + esc(money(v)) + '</td>'; }
+    var h = '<table><colgroup>' + widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join('') +
+      '</colgroup>' + tableHead(cols.map(function (c) { return [c, '']; })) + '<tbody>';
+    var ms = u ? u.measure_items.filter(function (m) {
+      return !S.q || [m.code, m.name, m.description].join(' ').toLowerCase().indexOf(S.q.toLowerCase()) >= 0;
+    }) : [];
+    var groups = [
+      { key: 'total', name: '总价措施费', items: ms.filter(function (m) { return !m.is_quantifiable_bill; }) },
+      { key: 'unit', name: '单价措施费', items: ms.filter(function (m) { return m.is_quantifiable_bill; }) }
+    ];
+    groups.forEach(function (g, gi) {
+      var sum = g.items.reduce(function (a, m) { return a + Number(m.amount || 0); }, 0);
+      var open = !S.csCollapsed[g.key];
+      var gTw = g.items.length ? '<span class="tw" data-cs="' + g.key + '">' + (open ? CARET_OPEN : CARET_CLOSED) + '</span>' : '<span class="tw ph"></span>';
+      h += '<tr class="section sec1"><td class="seq">' + gTw +
+        (gi === 0 ? '一' : '二') + '</td>' + td('') + td(g.name, 'nm') + td('') + td('') + td('') + td('') + td('') + td('') + nd(sum) + '</tr>';
+      if (!open) return;
+      g.items.forEach(function (m, i) {
+        var subs = qBy[m.id] || [], mOpen = !S.csCollapsed['m' + m.id];
+        var caret = subs.length ? '<span class="tw" data-cs="m' + m.id + '">' + (mOpen ? CARET_OPEN : CARET_CLOSED) + '</span>' : '';
+        var base = (m.quantity_expression && m.quantity_expression.expression) || '';
+        h += '<tr class="bill"><td class="seq">' + caret + esc(m.code || (i + 1)) + '</td>' + td('项', 'cat') +
+          td(m.name) + td(m.unit) + nd(m.qty) + td(ESTI[m.esti_style] || (m.esti_style ? '方式' + m.esti_style : '')) +
+          td(base) + td('0') + nd(m.price) + nd(m.amount) + '</tr>';
+        if (!mOpen) return;
+        subs.forEach(function (q) {
+          h += '<tr class="quota"><td class="seq indent1">' + esc(q.code) + '</td>' + td('定', 'cat') +
+            td(q.name) + td(q.unit) + nd(q.qty) + td('') + td('') + td('') + nd(q.price) + nd(q.amount) + '</tr>';
+        });
+      });
+    });
+    h += '</tbody></table>';
+    $('grid').innerHTML = h;
+    var ts = $('grid').querySelectorAll('[data-cs]');
+    for (var i = 0; i < ts.length; i++) (function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        var k = el.getAttribute('data-cs');
+        S.csCollapsed[k] = !S.csCollapsed[k];
+        renderCsxm();
+      };
+    })(ts[i]);
+    syncDetail();
+  }
+
+  // 其他项目：OtherItemTitle 分组 + OtherItem 明细，原生层级/勾选
+  function renderQt() {
+    var u = unit(), titles = u ? (u.other_titles || []) : [], items = u ? (u.other_items || []) : [];
+    var cols = ['序号', '名称', '计算基数', '费率(%)', '金额', '费用类别', '不可竞争费', '不计入含价', '备注'];
+    var widths = [70, 210, 180, 78, 96, 104, 88, 88, 130];
+    function td(v, cls) { return '<td class="' + (cls || '') + '">' + (v === null || v === undefined ? '' : String(v)) + '</td>'; }
+    function nd(v) { return '<td class="num">' + money(v) + '</td>'; }
+    var h = '<table><colgroup>' + widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join('') +
+      '</colgroup>' + tableHead(cols.map(function (c) { return [c, '']; })) + '<tbody>';
+    function emitTitle(t, depth) {
+      var hit = S.qtItem === 't' + t.id;
+      h += '<tr class="section sec' + Math.min(depth + 1, 4) + '"><td class="seq">' + esc(t.sequence || '') + '</td>' +
+        td(esc(t.name), 'nm') + td('') + td('') + nd(t.amount) + td('') + td('') + td('') +
+        td(esc(t.remark), 'feature') + '</tr>';
+      items.forEach(function (it) {
+        if (String(it.title_id) !== String(t.id) || it.is_deleted) return;
+        if (S.qtItem && !hit && S.qtItem !== 'i' + it.id) return;
+        if (S.q && [it.name, it.base_amount && it.base_amount.expression].join(' ').toLowerCase().indexOf(S.q.toLowerCase()) < 0) return;
+        h += '<tr class="bill"><td class="seq indent1">' + esc(it.sequence || '') + '</td>' +
+          td(esc(it.name)) + td(esc(it.base_amount && it.base_amount.expression), 'feature') +
+          td(it.cost_ratio === null ? '' : it.cost_ratio) + nd(it.amount) +
+          td(esc(feeCatOf(it.name)), 'cat') +
+          td(it.in_compete ? '√' : '', 'cat') + td(it.not_sum ? '√' : '', 'cat') + td(esc(it.remark), 'feature') + '</tr>';
+      });
+    }
+    titles.forEach(function (t) {
+      if (t.pid === null || t.pid === undefined) emitTitle(t, 0);
+    });
+    // 无标题归属的明细
+    items.forEach(function (it) {
+      if (titles.some(function (t) { return String(t.id) === String(it.title_id); })) return;
+      if (S.qtItem && S.qtItem !== 'i' + it.id) return;
+      h += '<tr class="bill"><td class="seq">' + esc(it.sequence || '') + '</td>' + td(esc(it.name)) +
+        td(esc(it.base_amount && it.base_amount.expression), 'feature') +
+        td(it.cost_ratio === null ? '' : it.cost_ratio) + nd(it.amount) +
+        td(esc(feeCatOf(it.name)), 'cat') + td(it.in_compete ? '√' : '', 'cat') +
+        td(it.not_sum ? '√' : '', 'cat') + td(esc(it.remark), 'feature') + '</tr>';
+    });
+    h += '</tbody></table>';
+    $('grid').innerHTML = h;
+    syncDetail();
+  }
+  function feeCategory(n) {
+    n = String(n || '');
+    if (/分部分项/.test(n)) return '分部分项工程费';
+    if (/安全文明/.test(n)) return '安全文明施工费';
+    if (/单价措施/.test(n)) return '单价措施费';
+    if (/其他措施/.test(n)) return '其他措施费';
+    if (/措施项目/.test(n)) return '措施项目费';
+    if (/暂列/.test(n)) return '暂列金额';
+    if (/专业工程暂估/.test(n)) return '专业工程暂估价';
+    if (/计日工/.test(n)) return '计日工';
+    if (/总承包/.test(n)) return '总承包服务费';
+    if (/其他项目/.test(n)) return '其他项目费';
+    if (/规费/.test(n)) return '规费';
+    if (/优惠/.test(n)) return '优惠';
+    if (/增值税|税金/.test(n)) return '增值税';
+    return '';
+  }
+  function feeCatOf(name) {
+    var n = String(name || '');
+    if (/暂列/.test(n)) return '暂列金额';
+    if (/专业工程暂估/.test(n)) return '专业工程暂估价';
+    if (/材料.*暂估/.test(n)) return '材料暂估价';
+    if (/暂估/.test(n)) return '暂估价';
+    if (/计日工/.test(n)) return '计日工';
+    if (/总承包/.test(n)) return '总承包服务费';
+    return '';
+  }
+
+  // 人材机汇总：原生分类树 + 市场价/预算价/价差列，市场价橙色表头
+  function renderHj() {
+    var u = unit(), all = u ? u.resources : [];
+    var cat = S.hjCat === -1 ? null : (u ? u.resource_categories.filter(function (c) { return Number(c.id) === S.hjCat; })[0] : null);
+    var tbl = resTableOf(cat) || (S.hjCat === -1 ? null : { cost: S.hjCat });
+    var rows = all.filter(function (r) {
+      if (tbl && !resInTable(tbl, r)) return false;
+      if (S.q && [r.code, r.name, r.spec].join(' ').toLowerCase().indexOf(S.q.toLowerCase()) < 0) return false;
+      return true;
+    });
+    var cols = ['编码', '类别', '名称', '规格型号', '单位', '数量', '预算价', '市场价', '价格来源', '市场价合计', '价差', '价差合计', '供货方式'];
+    var widths = [110, 44, 190, 130, 56, 96, 82, 82, 96, 110, 78, 100, 92];
+    function td(v, cls) { return '<td class="' + (cls || '') + '">' + esc(v) + '</td>'; }
+    var h = '<table><colgroup>' + widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join('') +
+      '</colgroup><thead><tr>';
+    cols.forEach(function (c) {
+      var cl = [];
+      if (c === '市场价') cl.push('mk');
+      if (c === '市场价合计') cl.push('mktotal');
+      if (c === '价差' || c === '价差合计') cl.push('diffcol');
+      if (['数量','预算价','市场价','市场价合计','价差','价差合计'].indexOf(c) >= 0) cl.push('num');
+      h += '<th class="' + cl.join(' ') + '">' + esc(c) + '</th>';
+    });
+    h += '</tr></thead><tbody>';
+    var tQty = 0, tMkt = 0, tDiff = 0;
+    rows.forEach(function (r) {
+      var diff = (Number(r.market_rate) || 0) - (Number(r.budget_rate) || 0);
+      var dsum = diff * (Number(r.qty) || 0);
+      tQty += Number(r.qty) || 0; tMkt += Number(r.market_amount) || 0; tDiff += dsum;
+      var cls = Number(r.cost_type) === 5 ? ' class="material"' : '';
+      h += '<tr' + cls + '><td>' + esc(r.code) + '</td>' + td(kindOf(r), 'cat') + td(r.name) + td(r.spec) + td(r.unit) +
+        '<td class="num">' + money(r.qty) + '</td><td class="num">' + money(r.budget_rate) + '</td>' +
+        '<td class="num mkcol">' + money(r.market_rate) + '</td>' + td(r.price_source) +
+        '<td class="num mktotal">' + money(r.market_amount) + '</td><td class="num diffcol">' + (diff ? money(diff) : '') + '</td>' +
+        '<td class="num diffcol">' + (dsum ? money(dsum) : '') + '</td>' +
+        td(r.supply_type === 1 ? '自行采购' : r.supply_type === 2 ? '甲方供应' : r.supply_type ? '供货' + r.supply_type : '') + '</tr>';
+    });
+    h += '</tbody></table>';
+    var bar = '<div class="hjbar"><label><input type="checkbox" checked> 市场价合计：<b>' + money(tMkt) + '</b></label>' +
+      '<label><input type="checkbox" checked> 价差合计：<b>' + money(tDiff) + '</b></label>' +
+      '<span class="hint">共 ' + rows.length + ' 条 · 数量合计 ' + money(tQty) + '</span></div>';
+    $('grid').innerHTML = bar + h;
+    var boxes = $('grid').querySelectorAll('.hjbar input');
+    for (var i = 0; i < boxes.length; i++) (function (b, col) {
+      b.onchange = function () {
+        var tds = $('grid').querySelectorAll('td.' + col);
+        for (var j = 0; j < tds.length; j++) tds[j].style.display = b.checked ? '' : 'none';
+        var ths = $('grid').querySelectorAll('th.' + col);
+        for (var k = 0; k < ths.length; k++) ths[k].style.display = b.checked ? '' : 'none';
+      };
+    })(boxes[i], i === 0 ? 'mktotal' : 'diffcol');
+    syncDetail();
+  }
+
+  // 费用汇总：Summary 原生 PID 层级 + 全部费用列
+  function renderFee() {
+    var u = unit(), fs = u ? (u.fees || []) : [];
+    var cols = ['序号', '费用代号', '名称', '计算基数', '基数说明', '费率(%)', '金额', '费用类别', '备注', '输出'];
+    var widths = [64, 84, 230, 190, 260, 74, 116, 116, 150, 60];
+    var byId = {}, kids = {};
+    fs.forEach(function (f) { byId[f.id] = f; });
+    fs.forEach(function (f) {
+      var k = f.pid === null || f.pid === undefined ? -1 : f.pid;
+      (kids[k] = kids[k] || []).push(f);
+    });
+    var shown = {};
+    if (S.q) {
+      fs.forEach(function (f) {
+        if ([f.name, f.code, f.base_remark, f.base_amount && f.base_amount.expression].join(' ').toLowerCase().indexOf(S.q.toLowerCase()) >= 0) {
+          shown[f.id] = 1;
+          var p = f.pid;
+          while (p !== null && p !== undefined) { shown[p] = 1; p = byId[p] ? byId[p].pid : null; }
+        }
+      });
+    }
+    function td(v, cls) { return '<td class="' + (cls || '') + '">' + esc(v) + '</td>'; }
+    var h = '<table><colgroup>' + widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join('') +
+      '</colgroup>' + tableHead(cols.map(function (c) { return [c, '']; })) + '<tbody>';
+    function walk(f, depth) {
+      if (S.q && !shown[f.id]) return;
+      var rowCls = depth === 0 ? 'section sec' + Math.min(depth + 1, 4) : 'bill';
+      h += '<tr class="' + rowCls + '">' +
+        td(f.sequence || '', 'seq') + td(f.code) +
+        '<td style="padding-left:' + (7 + depth * 14) + 'px"' + (depth ? '' : ' class="nm"') + '>' + esc(f.name) + '</td>' +
+        td(f.base_amount && f.base_amount.expression, 'feature') + td(f.base_remark, 'feature') +
+        '<td class="num">' + (f.cost_ratio === null || f.cost_ratio === undefined ? '' : f.cost_ratio) + '</td>' +
+        '<td class="num">' + money(f.amount) + '</td>' +
+        td(feeCategory(f.name)) + td(f.remark, 'feature') +
+        td(f.output ? '√' : '', 'cat') + '</tr>';
+      (kids[String(f.id)] || []).forEach(function (c) { walk(c, depth + 1); });
+    }
+    (kids['-1'] || []).forEach(function (f) { walk(f, 0); });
+    h += '</tbody></table>';
+    $('grid').innerHTML = h;
+    syncDetail();
+  }
+
+  function renderGrid() {
+    if (!S.data) return;
+    var show2 = S.tab === 'fbfx' || S.tab === 'qt' || S.tab === 'hj';
+    if ($('tree2')) $('tree2').style.display = show2 ? '' : 'none';
+    syncColVis();
+    if (S.tab === 'cost') {
+      renderOverview(S.tab);
+      syncDetail();
+      return;
+    }
+    if (S.tab === 'fbfx') { renderFbfx(); return; }
+    if (S.tab === 'csxm') { renderCsxm(); return; }
+    if (S.tab === 'qt') { renderQt(); return; }
+    if (S.tab === 'hj') { renderHj(); return; }
+    if (S.tab === 'fee') { renderFee(); return; }
+  }
+
+  /* ============ 导出清单：勾选单位工程 → 单个 .xlsx（每单位工程一个工作表） ============ */
+  var XL = { sel: {}, busy: false, pre: false };
+  var XL_HEAD = ['序号', '分部', '项目编码', '项目名称', '项目特征', '单位', '工程量', '综合单价', '合价'];
+  var XL_W = [6, 30, 18, 30, 46, 8, 11, 12, 14];
+
+  function numOrEmpty(v) {
+    if (v === null || v === undefined || v === '') return '';
+    var n = Number(v);
+    return isFinite(n) ? n : '';
+  }
+  function num2(v) {
+    if (v === null || v === undefined || v === '') return '';
+    var n = Number(v);
+    return isFinite(n) ? Math.round(n * 100) / 100 : '';
+  }
+  function xlMode(u) { return u.mode === 'quota' || (!((u.sections || []).length) && (u.norm_sections || []).length > 0); }
+
+  function unitRowCount(u) {
+    var n = 0;
+    if (xlMode(u)) (u.quota_items || []).forEach(function (q) { if (q.namespace === 'FBFX') n++; });
+    else (u.bill_items || []).forEach(function (b) { if (b.namespace === 'FBFX') n++; });
+    return n;
+  }
+
+  // 分部 id → 完整层级路径（整项目根节点不参与）
+  function secPathMap(secs) {
+    var byId = {}, cache = {};
+    secs.forEach(function (s) { byId[String(s.id)] = s; });
+    function walk(s) {
+      var key = String(s.id);
+      if (cache[key] !== undefined) return cache[key];
+      cache[key] = '';
+      var me = String(s.name || s.code || '').trim();
+      var p = byId[String(s.pid)];
+      var top = '';
+      if (p && String(p.id) !== key && String(p.id) !== '0' &&
+        String(p.name || '').trim() !== '整个项目') top = walk(p);
+      var r = me ? (top ? top + ' / ' + me : me) : top;
+      cache[key] = r;
+      return r;
+    }
+    var out = {};
+    secs.forEach(function (s) { out[String(s.id)] = walk(s); });
+    return out;
+  }
+
+  // 单位工程 → 「单项工程名称-单位工程名称」（无单项工程层时退回工程名，重名则不重复）
+  function unitLabel(u, withPre) {
+    var name = String((u && u.name) || '').trim();
+    if (!withPre) return name;
+    var nodes = (S.data && S.data.project && S.data.project.hierarchy) || [];
+    if (!nodes.length) return name;
+    var byId = {};
+    nodes.forEach(function (n) { byId[String(n.id)] = n; });
+    var cur = byId[String(u.file_id)], single = '', root = '', guard = 0;
+    while (cur && guard++ < 32) {
+      if (cur.type === 1) { single = String(cur.name || '').trim(); break; }
+      if (cur.type === 0) { root = String(cur.name || '').trim(); break; }
+      var p = cur.pid === null || cur.pid === undefined ? null : byId[String(cur.pid)];
+      if (!p || String(p.id) === String(cur.id)) break;
+      cur = p;
+    }
+    if (!single) single = root;
+    if (!single || single === name) return name;
+    return single + '-' + name;
+  }
+
+  // 单位工程 → 表格行（定额模式无清单时导出定额条目）
+  function xlSheet(u) {
+    var quota = xlMode(u);
+    var secs = (quota ? u.norm_sections : u.sections) || [];
+    var secName = secPathMap(secs);
+    var rows = [], total = 0, noOf = {};
+    function push(secId, code, name, feat, unitName, qty, price, amount) {
+      var key = String(secId === undefined || secId === null ? '' : secId);
+      noOf[key] = (noOf[key] || 0) + 1;             // 每个分部各自从 1 开始
+      var amt = num2(amount);
+      if (amt === '') { var a = Number(qty) * Number(price); amt = isFinite(a) ? num2(a) : ''; }
+      if (amt !== '') total += amt;
+      rows.push([noOf[key], secName[key] || '', code || '', name || '',
+        String(feat === null || feat === undefined ? '' : feat).replace(/\r\n?/g, '\n'),
+        unitName || '', num2(qty), num2(price), amt]);
+    }
+    if (quota) {
+      (u.quota_items || []).forEach(function (q) {
+        if (q.namespace !== 'FBFX') return;
+        push(q.section_id, q.code, q.name, '', q.unit, q.qty, q.price, q.amount);
+      });
+    } else {
+      (u.bill_items || []).forEach(function (b) {
+        if (b.namespace !== 'FBFX') return;
+        push(b.section_id, b.code, b.name, b.description, b.unit, b.qty, b.price, b.amount);
+      });
+    }
+    return { quota: quota, rows: rows, total: Math.round(total * 100) / 100 };
+  }
+
+  function xlSheetName(name, used) {
+    var n = String(name || '单位工程').replace(/[\\\/?*\[\]:]/g, '_').replace(/^'+|'+$/g, '').trim();
+    if (!n) n = '单位工程';
+    if (n.length > 28) n = n.slice(0, 28);
+    var base = n, k = 2;
+    while (used[n.toLowerCase()]) { n = base.slice(0, 25) + '(' + k + ')'; k++; }
+    used[n.toLowerCase()] = 1;
+    return n;
+  }
+
+  function xlEsc(v) {
+    return String(v === null || v === undefined ? '' : v)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+      .replace(/[\u007F-\u009F]/g, ' ')
+      .replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c];
+      })
+      .slice(0, 30000);
+  }
+  function xlCol(n) {
+    var s = '';
+    while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+  function xlStr(col, row, text, style) {
+    return '<c r="' + xlCol(col) + row + '" s="' + style + '" t="inlineStr"><is><t xml:space="preserve">' +
+      xlEsc(text) + '</t></is></c>';
+  }
+
+  var XL_STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<numFmts count="1"><numFmt numFmtId="176" formatCode="0.00"/></numFmts>' +
+    '<fonts count="4">' +
+    '<font><sz val="10"/><color theme="1"/><name val="等线"/><charset val="134"/></font>' +
+    '<font><b/><sz val="10"/><color theme="1"/><name val="等线"/><charset val="134"/></font>' +
+    '<font><b/><sz val="14"/><color theme="1"/><name val="等线"/><charset val="134"/></font>' +
+    '<font><b/><sz val="10"/><color rgb="FF1F4F7F"/><name val="等线"/><charset val="134"/></font>' +
+    '</fonts>' +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F5F9"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+    '<border><left style="thin"><color rgb="FFDDE3EA"/></left><right style="thin"><color rgb="FFDDE3EA"/></right>' +
+    '<top style="thin"><color rgb="FFDDE3EA"/></top><bottom style="thin"><color rgb="FFDDE3EA"/></bottom><diagonal/></border>' +
+    '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="9">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="176" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="176" fontId="3" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
+    '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="常规" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+
+  function xlSheetXml(sh) {
+    var NC = XL_HEAD.length;
+    var x = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+      '<sheetViews><sheetView' + (sh.first ? ' tabSelected="1"' : '') + ' workbookViewId="0">',
+      '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>',
+      '</sheetView></sheetViews>',
+      '<sheetFormatPr defaultRowHeight="15"/>',
+      '<cols>' + XL_W.map(function (w, i) {
+        return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
+      }).join('') + '</cols>',
+      '<sheetData>'];
+    x.push('<row r="1" ht="26" customHeight="1">' + xlStr(1, 1, sh.title, 4) + '</row>');
+    var hd = ['<row r="2" ht="21" customHeight="1">'];
+    XL_HEAD.forEach(function (t, i) { hd.push(xlStr(i + 1, 2, t, 1)); });
+    hd.push('</row>');
+    x.push(hd.join(''));
+    // 列样式：0 常规 / 2 数字(0.00) / 3 整数居中 / 7 文本居中 / 8 文本换行
+    var COL_S = [3, 8, 0, 0, 8, 7, 2, 2, 2];
+    sh.rows.forEach(function (row, ri) {
+      var rn = ri + 3, cells = ['<row r="' + rn + '">'];
+      row.forEach(function (v, ci) {
+        var ref = xlCol(ci + 1) + rn, st = COL_S[ci] || 0;
+        if (typeof v === 'number') {
+          cells.push('<c r="' + ref + '" s="' + st + '"><v>' + v + '</v></c>');
+        } else if (v === '' || v === null || v === undefined) {
+          cells.push('<c r="' + ref + '" s="' + st + '"/>');
+        } else {
+          cells.push('<c r="' + ref + '" s="' + st + '" t="inlineStr"><is><t xml:space="preserve">' + xlEsc(v) + '</t></is></c>');
+        }
+      });
+      cells.push('</row>');
+      x.push(cells.join(''));
+    });
+    var trn = sh.rows.length + 3, lastC = xlCol(NC);
+    x.push('<row r="' + trn + '" ht="20" customHeight="1">' +
+      xlStr(1, trn, '合计', 5) + '<c r="' + lastC + trn + '" s="6"><v>' + (sh.total || 0) + '</v></c></row>');
+    x.push('</sheetData>');
+    x.push('<mergeCells count="2"><mergeCell ref="A1:' + lastC + '1"/>' +
+      '<mergeCell ref="A' + trn + ':' + xlCol(NC - 1) + trn + '"/></mergeCells>');
+    x.push('<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>');
+    x.push('</worksheet>');
+    return x.join('');
+  }
+
+  function xlFiles(sheets) {
+    var ct = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+      '<Default Extension="xml" ContentType="application/xml"/>',
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'];
+    var rels = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'];
+    var files = [], sheetTags = [];
+    sheets.forEach(function (s, i) {
+      var n = i + 1;
+      ct.push('<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
+      rels.push('<Relationship Id="rId' + n + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + n + '.xml"/>');
+      sheetTags.push('<sheet name="' + xlEsc(s.name) + '" sheetId="' + n + '" r:id="rId' + n + '"/>');
+      files.push({ name: 'xl/worksheets/sheet' + n + '.xml', text: xlSheetXml(s) });
+    });
+    var sid = 'rId' + (sheets.length + 1);
+    rels.push('<Relationship Id="' + sid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>');
+    rels.push('</Relationships>');
+    ct.push('</Types>');
+    var wb = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+      '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="22000" windowHeight="13000"/></bookViews>',
+      '<sheets>' + sheetTags.join('') + '</sheets></workbook>'].join('');
+    return [
+      { name: '[Content_Types].xml', text: ct.join('') },
+      { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+        '</Relationships>' },
+      { name: 'xl/workbook.xml', text: wb },
+      { name: 'xl/_rels/workbook.xml.rels', text: rels.join('') },
+      { name: 'xl/styles.xml', text: XL_STYLES }
+    ].concat(files);
+  }
+
+  var XL_CRC = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function xlCrc(u8) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) c = XL_CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  // 最小 ZIP：store 或 deflate-raw（浏览器自带压缩，无外部库）
+  function xlZip(entries) {
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    var d = new Date();
+    var dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF;
+    var dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+    entries.forEach(function (e) {
+      var name = enc.encode(e.name), crc = e.crc, csize = e.data.length, usize = e.size;
+      var lh = new Uint8Array(30 + name.length), lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, e.method, true); lv.setUint16(10, dt, true); lv.setUint16(12, dd, true);
+      lv.setUint32(14, crc, true); lv.setUint32(18, csize, true); lv.setUint32(22, usize, true);
+      lv.setUint16(26, name.length, true); lv.setUint16(28, 0, true);
+      lh.set(name, 30);
+      var ch = new Uint8Array(46 + name.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, e.method, true); cv.setUint16(12, dt, true); cv.setUint16(14, dd, true);
+      cv.setUint32(16, crc, true); cv.setUint32(20, csize, true); cv.setUint32(24, usize, true);
+      cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true);
+      ch.set(name, 46);
+      parts.push(lh, e.data);
+      central.push(ch);
+      offset += lh.length + csize;
+    });
+    var cdSize = 0;
+    central.forEach(function (c) { cdSize += c.length; });
+    var eo = new Uint8Array(22), ev = new DataView(eo.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+    return new Blob(parts.concat(central, [eo]), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+  }
+  function xlDeflate(u8) {
+    if (typeof CompressionStream === 'undefined') return Promise.resolve(null);
+    try {
+      return throughStream(u8, new CompressionStream('deflate-raw')).then(function (c) {
+        return c;
+      }, function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+  function xlBuild(sheets) {
+    var enc = new TextEncoder();
+    return Promise.all(xlFiles(sheets).map(function (f) {
+      var raw = enc.encode(f.text), crc = xlCrc(raw), usize = raw.length;
+      return xlDeflate(raw).then(function (c) {
+        var useDef = !!(c && c.length && c.length < usize);
+        return { name: f.name, data: useDef ? c : raw, method: useDef ? 8 : 0, crc: crc, size: usize };
+      });
+    })).then(function (entries) { return xlZip(entries); });
+  }
+  function saveBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 5000);
+  }
+
+  function openXlsxDlg() {
+    if (!S.data) { $('statusRight').textContent = '请先打开一个工程再导出清单'; return; }
+    XL.sel = {};
+    (S.data.units || []).forEach(function (u, i) { XL.sel[i] = true; });
+    $('xlsxMsg').className = 'msg';
+    $('xlsxMsg').textContent = '';
+    $('xlsxMask').style.display = 'flex';
+    renderXlsxList();
+  }
+  function closeXlsxDlg() { $('xlsxMask').style.display = 'none'; }
+
+  function renderXlsxList() {
+    var units = (S.data && S.data.units) || [];
+    var box = $('xlsxList');
+    if (!units.length) { box.innerHTML = '<div class="empty">没有可导出的单位工程</div>'; syncXlsxBar(); return; }
+    var h = '';
+    units.forEach(function (u, i) {
+      h += '<label class="unit-row"><input type="checkbox" data-i="' + i + '"' + (XL.sel[i] ? ' checked' : '') + '>' +
+        '<span class="un" title="' + esc(unitLabel(u, XL.pre) || ('单位工程 ' + (i + 1))) + '">' + esc(unitLabel(u, XL.pre) || ('单位工程 ' + (i + 1))) + '</span>' +
+        '<span class="uc">' + unitRowCount(u) + ' 项</span>' +
+        '<span class="um">¥' + money(u.amount) + '</span></label>';
+    });
+    box.innerHTML = h;
+    box.onchange = function (e) {
+      var t = e.target;
+      if (!t || t.type !== 'checkbox') return;
+      XL.sel[t.getAttribute('data-i')] = t.checked;
+      syncXlsxBar();
+    };
+    syncXlsxBar();
+  }
+  function syncXlsxBar() {
+    var units = (S.data && S.data.units) || [], n = 0, rows = 0;
+    units.forEach(function (u, i) { if (XL.sel[i]) { n++; rows += unitRowCount(u); } });
+    $('xlsxCnt').textContent = '已选 ' + n + ' / ' + units.length + ' 个单位工程 · ' + rows + ' 条清单';
+    var all = $('xlsxAll');
+    if (all) { all.checked = n > 0 && n === units.length; all.indeterminate = n > 0 && n < units.length; }
+    var go = $('xlsxGo');
+    if (go) go.disabled = !n;
+  }
+
+  function doExportXlsx() {
+    var units = (S.data && S.data.units) || [], picked = [];
+    units.forEach(function (u, i) { if (XL.sel[i]) picked.push(u); });
+    if (!picked.length) {
+      $('xlsxMsg').className = 'msg err';
+      $('xlsxMsg').textContent = '请至少勾选一个单位工程';
+      return;
+    }
+    if (XL.busy) return;
+    var btn = $('xlsxGo'), label = btn.textContent;
+    XL.busy = true; btn.disabled = true; btn.textContent = '生成中…';
+    $('xlsxMsg').className = 'msg';
+    $('xlsxMsg').textContent = '正在生成 Excel…';
+    var used = {}, sheets = [], totalRows = 0;
+    picked.forEach(function (u, i) {
+      var d = xlSheet(u);
+      totalRows += d.rows.length;
+      sheets.push({
+        name: xlSheetName(u.name, used),
+        title: (unitLabel(u, XL.pre) || ('单位工程 ' + (i + 1))) + (d.quota ? ' · 定额清单' : ' · 分部分项工程量清单'),
+        rows: d.rows, total: d.total, first: i === 0
+      });
+      $('xlsxMsg').textContent = '正在生成 Excel… ' + (i + 1) + '/' + picked.length;
+    });
+    xlBuild(sheets).then(function (blob) {
+      var fn = safeFileName((S.data.project && S.data.project.name) || S.fileName) + '-清单.xlsx';
+      saveBlob(blob, fn);
+      XL.busy = false; btn.disabled = false; btn.textContent = label;
+      $('xlsxMsg').textContent = '已导出 ' + fn;
+      $('statusLeft').innerHTML = '已导出清单 <b>' + esc(fn) + '</b> · ' + sheets.length + ' 个工作表 · ' + totalRows + ' 条';
+      $('statusRight').textContent = (blob.size / 1024).toFixed(0) + ' KB';
+      setTimeout(closeXlsxDlg, 700);
+    }).catch(function (e) {
+      XL.busy = false; btn.disabled = false; btn.textContent = label;
+      $('xlsxMsg').className = 'msg err';
+      $('xlsxMsg').textContent = '生成失败：' + ((e && e.message) || e);
+    });
+  }
+
+  /* ============ 右键「深色 / 浅色」按钮：设置清单行 / 定额行底色（记住上次选择） ============ */
+  var ROWC = { bill: '', quota: '' };
+  function cssVar(name, fallback) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+  }
+  // 按底色亮度挑深 / 浅文字，避免自定义浅色底在深色主题下看不见
+  function txOn(hex) {
+    var m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return '';
+    var n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return ((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255) > 0.55 ? '#1a1f26' : '#eef3f9';
+  }
+  function applyRowColors() {
+    var root = document.documentElement;
+    if (ROWC.bill) {
+      root.style.setProperty('--rowbill', ROWC.bill);
+      root.style.setProperty('--rowbill-tx', txOn(ROWC.bill));
+      root.setAttribute('data-rowc-bill', '1');
+    } else {
+      root.style.removeProperty('--rowbill'); root.style.removeProperty('--rowbill-tx');
+      root.removeAttribute('data-rowc-bill');
+    }
+    if (ROWC.quota) {
+      root.style.setProperty('--rowquota', ROWC.quota);
+      root.style.setProperty('--rowquota-tx', txOn(ROWC.quota));
+      root.setAttribute('data-rowc-quota', '1');
+    } else {
+      root.style.removeProperty('--rowquota'); root.style.removeProperty('--rowquota-tx');
+      root.removeAttribute('data-rowc-quota');
+    }
+  }
+  function saveRowColors() {
+    try { localStorage.setItem('gbqRowColors', JSON.stringify({ bill: ROWC.bill, quota: ROWC.quota })); } catch (e) {}
+  }
+  function initRowColors() {
+    try {
+      var v = JSON.parse(localStorage.getItem('gbqRowColors') || '{}');
+      ROWC.bill = /^#[0-9a-f]{6}$/i.test(v.bill || '') ? v.bill : '';
+      ROWC.quota = /^#[0-9a-f]{6}$/i.test(v.quota || '') ? v.quota : '';
+    } catch (e) {}
+    applyRowColors();
+    var m = $('themeMenu'), btn = $('themeBtn');
+    if (!m || !btn) return;
+    var cb = $('colBill'), cq = $('colQuota');
+    function syncInputs() {
+      if (cb) cb.value = ROWC.bill || cssVar('--green', '#f2f9ee');
+      if (cq) cq.value = ROWC.quota || cssVar('--blue', '#eef5fd');
+    }
+    function close() { m.style.display = 'none'; }
+    btn.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      syncInputs();
+      m.style.display = 'block';
+      var r = m.getBoundingClientRect();
+      m.style.left = Math.max(8, Math.min(e.clientX, innerWidth - r.width - 8)) + 'px';
+      m.style.top = Math.max(8, Math.min(e.clientY, innerHeight - r.height - 8)) + 'px';
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (m.style.display !== 'none' && !m.contains(e.target) && e.target !== btn) close();
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    if (cb) cb.oninput = function () { ROWC.bill = this.value; applyRowColors(); saveRowColors(); };
+    if (cq) cq.oninput = function () { ROWC.quota = this.value; applyRowColors(); saveRowColors(); };
+    if ($('colReset')) $('colReset').onclick = function () {
+      ROWC.bill = ''; ROWC.quota = ''; applyRowColors(); saveRowColors(); syncInputs();
+    };
+    // 切换深/浅色后，未自定义的一侧跟随主题；已自定义的保持
+    if ($('themeBtn')) $('themeBtn').addEventListener('click', function () { setTimeout(applyRowColors, 0); });
+  }
+
+  start();
+  initRowColors();
+  bootSnapshot();
+  // 便于自动化验证：导出 html 字符串而不触发下载
+  window.GBQUI = {
+    buildSnapshot: function () {
+      return gzipBytes(new TextEncoder().encode(JSON.stringify(S.data))).then(function (gz) {
+        return buildSnapshotHtml({ v: 1, name: S.fileName, project: S.data.project.name,
+          amount: S.data.project.amount, units: S.data.units.length, time: '2026-11-21 09:56',
+          gz: bytesToB64(gz) });
+      });
+    },
+    state: function () { return S; }
+  };
+})();
+
+</script>
+</body>
+</html>
